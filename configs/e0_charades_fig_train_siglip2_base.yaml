@@ -1,0 +1,38 @@
+# E0 index of the TRAIN split: source of validation trajectories for the controller.
+run_name: e0-charades-fig-train-siglip2-base
+
+paths:
+  anno_root: /root/ext/VERIFIED/fine-grained-anno
+  video_root: /root/data/charades/Charades_v1_480
+  index_root: /root/indexes
+  experiments_root: experiments
+
+dataset:
+  name: charades-fig
+  split: train           # held-out pool for fitting routing and calibration (never test)
+  query_field: fig_desc  # fine-grained queries (VERIFIED protocol)
+
+model:
+  name: siglip2-base-p16-224
+  type: siglip2
+  args:
+    model_id: google/siglip2-base-patch16-224
+    revision: 75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2
+    batch_size: 64
+
+index:
+  fps: 1.0
+  max_side: 448
+  decode_workers: 10
+  torch_threads: 16
+
+search:
+  topk_windows: 1000
+  topk_moments: 100
+  nms_thr: 0.5
+  latency_queries: 200
+  variants:
+    - {name: w10_s5, window_lengths: [10], stride_ratio: 0.5}       # blueprint default
+    - {name: w5_s2.5, window_lengths: [5], stride_ratio: 0.5}
+    - {name: w20_s10, window_lengths: [20], stride_ratio: 0.5}
+    - {name: ms_5_10_20, window_lengths: [5, 10, 20], stride_ratio: 0.5}
