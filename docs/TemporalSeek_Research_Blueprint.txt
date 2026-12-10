@@ -1,0 +1,286 @@
+
+TemporalSeek
+Budget-constrained and uncertainty-aware video corpus moment retrieval with small multimodal models
+Research blueprint • Version 1.0 • 9 December 2026
+Executive summary
+Build a semantic video search engine that finds an event anywhere in a collection of untrimmed videos, returning the source title, video ID, start/end timestamps, supporting evidence and a playable interval. Unlike specified-video grounding, the correct video is unknown at query time. Video question answering and graph-based reasoning are optional extensions, not the initial research objective.
+Research hypothesis
+A query-adaptive cascade using compact pretrained models, multi-resolution evidence and calibrated stopping decisions can improve the accuracy–compute trade-off of corpus-level moment retrieval relative to fixed-budget and recent agentic baselines. This is a hypothesis, not an established novelty claim or measured result.
+Scope and deliverables
+Engineering
+ | Research
+ | Reproducible indexing, search and timestamp API
+ | Benchmark against modern and classical VCMR methods
+ | Compact models, local video storage and searchable evidence
+ | Accuracy, calibration, latency and compute ablations
+ | Playable results with no-reliable-match option
+ | Publication-ready methods, evaluation and reproducibility package
+ | Document map
+2. Related work  •  3. Architecture  •  4. Offline index  •  5. Online retrieval  •  6. Research method  •  7. Models and infrastructure  •  8. Benchmarks  •  9. Experiments  •  10. Roadmap  •  11–12. Reading list and references
+Status: design frozen for initial experiments; no benchmark runs, full source-code audit or novelty proof yet. Dataset access and model licenses must be checked before large downloads or training.
+
+02  Related work and novelty
+Method / reference
+ | Established idea
+ | Implication
+ | VideoSearch-R1 [1]
+ | Iterative search, soft query refinement, verification and grounding
+ | Primary modern competitor
+ | RELAY [2]
+ | Training-free search, ranking and localization; reusable evidence
+ | Compare fixed and adaptive inference fairly
+ | VERIFIED [3]
+ | Fine-grained corpus moment benchmark
+ | Primary evaluation protocol
+ | SCAC [4]
+ | Query/video event chains and boundary calibration
+ | Event decomposition is not novel
+ | VideoRAG [5]
+ | Graph textual grounding and hierarchical video representation
+ | Graph and hierarchy alone are not novel
+ | DeMUL [6]
+ | Separate query–modality alignment then integration
+ | Independent modality fusion is established
+ | ACE / SegRe [7]
+ | Automated event dataset and unified retrieval-localization
+ | Segment retrieval and annotation alone are not novel
+ | Video-GAR [8]
+ | Generation-augmented retrieval
+ | Supervised competitor
+ | TVR / XML [9]
+ | Video and subtitle corpus localization
+ | Classical baseline
+ | What we can reasonably claim today
+The engineering design combines established techniques. The candidate contribution is a measurable policy for allocating additional retrieval and localization computation based on predicted evidence sufficiency, with calibrated abstention and explicit cost accounting. Recent surveys [10] motivate separating retrieval, grounding and output decisions; they do not establish that our policy is unprecedented.
+Novelty verification gate
+Before manuscript drafting, compare algorithms, inference budgets, calibration objectives and test protocols against RELAY, VideoSearch-R1, SCAC, event-aware VCMR (arXiv:2402.13566), RefCap and negative-aware/open-set moment retrieval. Search related adaptive inference literature. Document exact differences and remove claims unsupported by experiments.
+
+03  End-to-end architecture
+OFFLINE • build once, update incrementally
+Stage
+ | Data flow
+ | 1  Ingest
+ | Original videos + FFprobe metadata + stable IDs
+ | 2  Segment
+ | Shots, overlapping clips, scene summaries and timestamped frames
+ | 3  Encode
+ | Direct video / frame vectors | captions | ASR | audio | OCR
+ | 4  Persist
+ | Vector index + temporal metadata + media store + versioned manifests
+ |                          ↓  Shared evidence index  ↓
+ONLINE • execute per query
+Stage
+ | Data flow
+ | 5  Plan
+ | Small query planner: intent, modalities, ordered constraints
+ | 6  Retrieve
+ | Parallel ANN / lexical retrieval + rank fusion + candidate expansion
+ | 7  Decide
+ | Uncertainty and budget controller: accept, rerank, expand or gather evidence
+ | 8  Ground
+ | Fine-grained temporal refinement + event/contradiction verification
+ | 9  Return
+ | Ranked moments + title + timestamps + evidence, or abstain
+ | Optional extension
+Temporal event graph links events, participants and objects with BEFORE, OVERLAPS and NEXT relationships. Begin with temporal joins, not a graph database. Add VideoRAG answer generation only after retrieval quality is established.
+
+04  Offline indexing and data contracts
+Ingestion and segmentation
+Use FFmpeg/FFprobe and PyAV. Preserve presentation timestamps, especially for variable-frame-rate inputs. Assign a stable video ID and content hash. Begin with 10-second windows, stride 5 seconds; compare 5/10/20-second windows and 1–2 FPS sampling. Later combine shot detection (PySceneDetect/TransNetV2), parent scenes (30–120 s) and 2–5 s micro-clips. Avoid saving duplicate physical clips.
+Evidence channels
+Channel
+ | Representation
+ | Visual / motion
+ | Ordered frames encoded by Qwen3-VL-Embedding-2B; independent frame baseline
+ | Event caption
+ | Timestamped structured descriptions, actions, attributes, relationships
+ | Speech
+ | Whisper ASR with timestamps; transcribe each video once
+ | Audio / OCR
+ | Optional CLAP embeddings and PaddleOCR text with timestamps
+ | Context
+ | Scene and video summaries; parent/child IDs and neighboring windows
+ | Canonical manifest record
+video_id: v001clip_id: v001_000074start_s: 740.0; end_s: 750.0frame_pts_s: [740.0, 741.0, ...]media_uri: videos/v001.mp4parent_scene_id: s014caption: "Person exits a white car"vector_keys: {video: ..., caption: ..., asr: ...}model_revision: ...; preprocessing_hash: ...
+Store embeddings in FAISS for reproducible exact-search experiments, Qdrant for serving. Use SQLite/PostgreSQL for metadata; optional BM25 via Elasticsearch or a sparse index. Never average vectors from unrelated embedding spaces. Checkpoint every 100 clips with idempotent IDs and resume support.
+
+05  Online retrieval and grounding
+Candidate retrieval
+Parse the query into intent, semantic sub-events, modality priorities and temporal/entity constraints. Retrieve top K (initially 100) per enabled channel. Fuse ranks using weighted reciprocal rank fusion: S(c) = sum over m of w_m / (60 + rank_m(c)); absent candidates contribute zero. Merge overlapping candidates per video and preserve high-recall alternatives. Start with equal weights; tune only on validation data.
+Adaptive evidence gathering
+Use cheap signals first: rank margin, top-K score distribution, modality disagreement, predicted event length and query complexity. Invoke a 2B reranker on uncertain candidates (initially top 20), or expand surrounding windows, search alternative modalities, or resample at higher FPS. Set a maximum model-call and token budget. Never treat raw cosine similarity as probability.
+Temporal localization and verification
+Extend retrieved windows by 10 seconds on both sides, bounded by video duration. Score overlapping micro-clips and use a specialized grounder (VideoMind-2B) on selected candidates. Map predicted relative intervals to original presentation timestamps. Verify actions, objects, order and contradictory evidence. Deduplicate overlapping predictions with temporal NMS or merge adjacent evidence where appropriate.
+Example request and response (illustrative)
+Query: "A man exits a white car and talks to a guard"{ "video_id": "v001", "title": "Entrance recording",  "start_s": 754.0, "end_s": 777.0,  "confidence": 0.92, "status": "match",  "evidence": [{"start_s": 754, "end_s": 760,                "description": "Exits white car"}],  "playback_uri": "...", "index_version": "v1" }
+Confidence is illustrative, not measured. Return multiple ranked moments when warranted. If the budget is exhausted without reliable evidence, return no_reliable_match rather than asserting absence.
+
+06  Proposed research method
+Adaptive inference as budgeted decision making
+Define state x = query features, retrieved evidence, score margins, modality agreement, boundary uncertainty and consumed budget. Define actions: retrieve another channel, increase K, rerank, resample frames, ground, verify, stop or abstain. Optimize expected retrieval/localization reward subject to expected compute cost ≤ B. First implement a deterministic rule policy; then fit a lightweight logistic/GBDT policy or cost-sensitive action selector using validation trajectories.
+Calibration and stopping
+Estimate P(correct video AND temporal IoU ≥ τ | x) with held-out calibration examples. Fit logistic regression or isotonic calibration, evaluate on disjoint test videos. Distinguish no-match detection from low-confidence abstention. Choose acceptance thresholds at specified coverage or false-positive targets. Track risk–coverage curves and cost at equal recall.
+Temporal event constraints (optional)
+Decompose multi-event queries into ordered sub-events. Retrieve each event, group by video and optimize sum of similarity scores minus time-gap and inconsistency penalties. Require end(e_i) ≤ start(e_i+1) for strict BEFORE; allow overlap for WHILE. Use dynamic programming or beam search. Entity continuity requires tracking/verification, not merely matching caption labels. Test hard negatives such as enter vs exit, open vs close and reversed order.
+Research questions and falsification
+Question
+ | Test
+ | RQ1: Can routing save compute?
+ | Compare at matched recall/tIoU and matched budgets
+ | RQ2: Does calibration reduce wrong results?
+ | Risk–coverage, Brier score, ECE and no-match AUROC
+ | RQ3: Does temporal evidence improve hard queries?
+ | Order-sensitive subset and ablation without constraints
+ | RQ4: Does the method generalize?
+ | Frozen policy on a different dataset; report degradation
+ | Failure criterion: if the adaptive policy does not improve the Pareto frontier or reliability at comparable cost, do not claim a research improvement.
+
+07  Compact models and infrastructure
+Component
+ | V1 choice
+ | Alternative / later
+ | Embedding
+ | Qwen3-VL-Embedding-2B [11]
+ | WeMM-Embedding-2B [12], SigLIP2 frames
+ | Reranking
+ | Qwen3-VL-Reranker-2B [11]
+ | 4B VLM verifier
+ | Planner
+ | Qwen3.5-2B candidate
+ | Rule-based planner, 4B variant
+ | Grounding
+ | VideoMind-2B [13]
+ | UniVTG, TimeLens
+ | Event captions
+ | Not in minimal V1
+ | TEMPURA-3B [14], WeMM-Video-2B
+ | Text / speech
+ | Optional BGE-M3 / Whisper
+ | Qwen3-Embedding-0.6B, faster-whisper
+ | Audio / OCR
+ | Deferred
+ | CLAP, PaddleOCR
+ | Compute plan
+Preferred next deployment: standalone A100 80 GB, 12 vCPUs and 120 GB advertised system RAM, given the earlier cluster provisioning blocker. A40 48 GB is a viable budget alternative. The existing A16 plan is usable for compact inference if its two 16 GB devices are confirmed. A separate 16-vCPU/32-GB CPU head is optional, not necessary for a single GPU. Do not assume cluster GPU access or driver readiness.
+Start BF16, batch size 1, 8/16/32 frames, record peak VRAM and throughput. Increase batch sizes only after profiling. For training, start LoRA r=16, alpha=32, LR=1e-4, gradient checkpointing and explicit hard negatives; these are exploratory settings, not tuned defaults. Keep model-specific environments. Pin revisions and dependencies.
+Storage and reproducibility
+Keep code in Git, data manifests and checksums, model revision IDs, per-run YAML config, random seeds and metrics. Keep datasets and checkpoints outside ephemeral compute or verify independent backups before deletion. At 100 hours, 5-second stride gives about 72,000 windows; one 2048-d FP32 vector per window requires ~0.59 GB raw, excluding index overhead. Profile decoding and storage separately.
+
+08  Datasets and benchmark protocol
+Dataset
+ | Use and priority
+ | VERIFIED [3]
+ | Primary: Charades-FIG, DiDeMo-FIG, ActivityNet-FIG. Reproduce official corpus splits and metrics.
+ | TVR [9]
+ | Secondary: visual/subtitle VCMR; ~21.8K videos and 109K queries in full dataset.
+ | MomentSeeker [15]
+ | Long-video generalization; use published task protocols, distinguish known-video from corpus search.
+ | MomentBench
+ | Small smoke test and no-match diagnostics; verify version and license.
+ | QVHighlights / Charades-STA
+ | Specified-video grounding diagnostics; not directly comparable to corpus retrieval.
+ | MAD
+ | Full-length movie grounding; raw media access may be restricted.
+ | ACE [7]
+ | Large-scale training/evaluation candidate; confirm released media and annotations.
+ | Data acquisition gate
+Start with VERIFIED Charades-FIG: obtain official annotations and parent videos, inspect split files and IDs, check missing or corrupt media, licenses and redistribution restrictions. The repository provides links to the underlying datasets; availability of every original video is not established. Freeze the evaluation manifest and report coverage. Use a small subset only for debugging, never as a substitute for the full benchmark.
+Leakage prevention
+Fit routing, calibration, thresholds and weights on training/validation only. Split by video or source group, not overlapping clips. Do not index ground-truth captions or annotations as retrieval evidence. Generated captions must come solely from video/audio. Preserve official candidate pools and report any unavailable media or changed protocols.
+No-match and multi-match extension
+Construct human-validated negative queries and plausible hard negatives, ensuring absence across the candidate corpus. Include multiple relevant intervals and ambiguous memories, with explicit annotation rules. This extension is optional and must be separately reported from official benchmark scores.
+
+09  Evaluation and experiments
+Primary metric: corpus moment Recall@K at tIoU thresholds 0.5 and 0.7 (match video ID and interval); follow each official protocol exactly. tIoU = intersection duration / union duration. Also report video R@K, candidate recall before grounding, conditional grounding accuracy, mIoU and boundary MAE. For multiple positives, use appropriate mAP or dataset-specific measures.
+Efficiency: end-to-end p50/p95 latency, GPU-seconds/query, model calls, visual tokens/frames, peak VRAM, index build time and storage. Separate cold/warm cache runs and offline cost. Reliability: AUROC/AUPRC for no-match, Brier/ECE, false acceptance and risk–coverage. Use paired bootstrap confidence intervals and multiple seeds where relevant.
+Experiment
+ | Change from prior baseline
+ | E0
+ | Frame embeddings; exact ANN baseline
+ | E1
+ | Direct video embeddings; clip duration / frame ablation
+ | E2
+ | Add multimodal caption/transcript retrieval and rank fusion
+ | E3
+ | Add fixed-budget reranker
+ | E4
+ | Add temporal grounder and boundary refinement
+ | E5
+ | Replace fixed cascade with adaptive policy
+ | E6
+ | Add calibrated stopping / abstention
+ | E7
+ | Add event constraints; evaluate hard negatives
+ | Comparison methods
+Reproduce VideoSearch-R1 and RELAY where possible; compare SCAC, XML, ReLoCLNet, DeMUL, Video-GAR and SegRe where data/protocols align. Distinguish author-reported results from our reruns. Compare the same backbone under fixed and adaptive budgets to isolate policy benefit. Include simple score-margin routing and random routing controls.
+Results table (to populate after experiments)
+Method
+ | R@1 .5 / .7
+ | p95 latency
+ | GPU-s/query
+ | Fixed baseline
+ | TBD
+ | TBD
+ | TBD
+ | VideoSearch-R1 / RELAY
+ | TBD
+ | TBD
+ | TBD
+ | TemporalSeek
+ | TBD
+ | TBD
+ | TBD
+ | 
+10  Implementation and publication roadmap
+Milestone
+ | Exit criterion
+ | M0: environment
+ | A100 visible, CUDA/PyTorch smoke test, persistent backup verified
+ | M1: baseline
+ | Video manifest, exact search, top-K output, first official metric run
+ | M2: reproduction
+ | At least one modern baseline reproduced under same protocol
+ | M3: localization
+ | Candidate recall and grounding failure analysis; stable timestamp API
+ | M4: controller
+ | Fixed vs adaptive policy cost/accuracy comparison
+ | M5: calibration
+ | Held-out reliability and no-match tests
+ | M6: research
+ | Ablations, transfer dataset, uncertainty estimates, reproducible release
+ | Repository layout
+temporalseek/  configs/          # versioned experiments  ingestion/        # probe, split, decode  models/           # encoder, reranker, grounder  indexing/         # manifest, FAISS, Qdrant  retrieval/        # planner, fusion, candidate expansion  controller/       # budget, policy, calibration  grounding/        # timestamps, verifier, sequence matching  evaluation/       # dataset adapters, metrics, reports  api/              # FastAPI, playback references  experiments/      # immutable run outputs  tests/            # timestamp and leakage checks
+Publication strategy
+Target SIGIR or ACM Multimedia for retrieval efficiency and ranking; consider IEEE TCSVT for a comprehensive study. Select venues only after experiments and verify submission dates. Do not claim state of the art without identical protocols. Publish code, run configs and derived annotations only where licenses permit.
+Immediate next action
+Read [1–3], obtain VERIFIED annotations and a small permitted subset of videos, then implement E0/E1 on one GPU. Do not start by training all models or deploying the complete graph architecture.
+
+11  Reading list • essential papers
+[1] VideoSearch-R1: Iterative Video Retrieval and Reasoning via Soft Query Refinement (ECCV 2026) — https://arxiv.org/abs/2607.00446Code: https://github.com/mlvlab/VideoSearch-R1
+[2] Towards Agentic Video Corpus Moment Retrieval (RELAY, 2026 preprint) — https://arxiv.org/abs/2611.29877
+[3] VERIFIED: A Video Corpus Moment Retrieval Benchmark for Fine-Grained Video Understanding (NeurIPS 2024) — https://arxiv.org/abs/2410.08593Code: https://github.com/hlchen23/VERIFIED
+[4] Training-Free Video Corpus Moment Retrieval via Synergistic Collaboration and Adaptive Calibration (SCAC, 2026) — https://pubmed.ncbi.nlm.nih.gov/42611658/Code: https://github.com/cyanlll/SCAC
+[5] VideoRAG: Retrieval-Augmented Generation with Extreme Long-Context Videos — https://arxiv.org/abs/2502.01549Code: https://github.com/HKUDS/VideoRAG
+[6] Video Corpus Moment Retrieval via Decoupled Multimodal Modeling and Unified Localization (DeMUL, 2026) — https://github.com/iLearn-Lab/TCSVT26-DeMUL
+[7] ACE-ing Video Corpus Moment Retrieval (ACM MM 2026) — https://doi.org/10.1145/3767308.3835351Code: https://github.com/camellia517/ACE-Dataset
+[8] Generation-Augmented Video Corpus Moment Retrieval (SIGIR 2026) — https://github.com/QianyinXiao/VideoGAR/
+[9] TVR: A Large-Scale Dataset for Video-Subtitle Moment Retrieval (ECCV 2020) — https://arxiv.org/abs/2001.09099Code: https://github.com/jayleicn/TVRetrieval
+[10] Video moment retrieval in long videos: retrieval front-ends, fine-grained grounding, and calibrated output decisions (2026) — https://link.springer.com/article/10.1007/s44336-026-00043-2
+
+12  Reading list • models and extensions
+[11] Qwen3-VL-Embedding and Reranker — https://github.com/QwenLM/Qwen3-VL-Embedding
+[12] WeMM-Embedding technical report — https://arxiv.org/abs/2608.24053Code: https://github.com/Tencent/WeMM-Embedding
+[13] VideoMind: A Chain-of-LoRA Agent for Temporal-Grounded Video Reasoning — https://github.com/yeliudev/VideoMind
+[14] TEMPURA: Temporal Event Masked Prediction and Understanding for Reasoning in Action — https://github.com/andy-cheng/TEMPURA
+[15] MomentSeeker: A Benchmark for Long-Video Moment Retrieval — https://yhy-2000.github.io/MomentSeeker/
+ReLoCLNet — https://26hzhang.github.io/publication/reloclnet/
+UniVTG — https://arxiv.org/abs/2307.16715
+Moment-DETR / QVHighlights — https://github.com/jayleicn/moment_detr
+InternVideo2 — https://arxiv.org/abs/2403.15377
+TimeLens — https://github.com/TencentARC/TimeLens
+MAD — https://github.com/soldelli/mad
+VideoRAG over Video Corpus (ACL 2025) — https://aclanthology.org/2025.findings-acl.1096/
+Event-aware VCMR / RefCap — https://arxiv.org/abs/2402.13566https://github.com/BUAAPY/RefCap
+MomentBench — https://github.com/mixpeek/momentbench
+References are reading pointers. Core recent methods and model repositories were checked against public records; not every secondary reference, full paper, code path or dataset download was independently audited. No experimental results are asserted.
+

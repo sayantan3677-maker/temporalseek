@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "temporalseek"
+version = "0.1.0"
+description = "Budget-constrained, uncertainty-aware video corpus moment retrieval"
+requires-python = ">=3.10"
+dependencies = ["numpy", "pyyaml", "tqdm", "av", "pillow"]
+
+[project.optional-dependencies]
+# torch / faiss are installed per environment (CPU head node vs. CUDA GPU node); see README.
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["temporalseek*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
