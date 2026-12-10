@@ -83,3 +83,15 @@ class EmbeddingStore:
             manifest = json.load(f)
         return cls(np.load(d / "emb.npy").astype(np.float32), np.load(d / "row_video.npy"),
                    np.load(d / "row_start.npy"), np.load(d / "row_end.npy"), videos, manifest)
+
+    def subset(self, video_idx: list[int]) -> "EmbeddingStore":
+        """A store restricted to the given videos (rows stay grouped by video, offsets rebuilt)."""
+        embs, rv, rs, re_, vids, off = [], [], [], [], [], 0
+        for new_i, i in enumerate(video_idx):
+            r = dict(self.videos[i]); o, n = r["row_offset"], r["row_count"]
+            embs.append(self.emb[o:o + n]); rs.append(self.row_start[o:o + n]); re_.append(self.row_end[o:o + n])
+            rv.append(np.full(n, new_i, np.int32))
+            r["row_offset"] = off; off += n
+            vids.append(r)
+        return EmbeddingStore(np.concatenate(embs), np.concatenate(rv), np.concatenate(rs),
+                              np.concatenate(re_), vids, self.manifest)
