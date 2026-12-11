@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-10 20:00 UTC
+Last updated: 2026-12-11 00:15 UTC
 
 ## Where things are
 
@@ -69,6 +69,38 @@ Reading the numbers:
 - Video retrieval is the bottleneck: the right video is top-1 for only ~16% of queries, while localisation given the right video (SVMR 0.5/r1) is ~43%.
 - 10 s windows are best at rank 1. Mixing 5/10/20 s windows helps deep recall (0.7/r100) but hurts rank 1, because mean-pooled short windows get systematically higher scores than long ones. Scores are not comparable across window lengths without normalisation.
 - Fixed windows cap boundary precision (0.7 IoU is roughly half of 0.5 IoU), which is what the grounding stage (E4) is for.
+
+### E6 (first piece): confidence calibration on the first stage alone
+
+Run dir: `experiments/e6-calib-firststage-siglip2-base-p16-224-20261211-000532`.
+Question: can we predict, from first-stage score features only, whether the top-1 moment is correct?
+Estimator fitted on train-split videos only (5,338 videos, disjoint from test), threshold chosen on a
+held-out train fold, then applied frozen to the 3,720 test queries (variant `w10_s5`).
+
+| Target | Test base rate | Raw top-1 score AUROC | Calibrated AUROC | AURC raw -> calibrated | ECE | Brier | Accuracy at 20% coverage |
+|---|---|---|---|---|---|---|---|
+| top-1 correct at IoU 0.5 | 6.7% | 0.601 | 0.762 | 0.898 -> 0.863 | 0.018 | 0.059 | 17.9% |
+| top-1 correct at IoU 0.7 | 3.3% | 0.583 | 0.793 | 0.955 -> 0.929 | 0.011 | 0.030 | 9.7% |
+
+Risk-targeted operating points (threshold frozen from validation):
+
+| Target risk | Validation coverage | Test coverage | Test risk |
+|---|---|---|---|
+| <= 0.5 (IoU 0.5) | 3.2% | 2.9% | 0.64 |
+| <= 0.3 (IoU 0.5) | 0.36% | 0.30% | 0.55 |
+| <= 0.2 (IoU 0.5) | 0.20% | 0.11% | 0.75 |
+| <= 0.5 (IoU 0.7) | 0.20% | 0.24% | 0.78 |
+| <= 0.3 / 0.2 (IoU 0.7) | 0 | 0 | n/a (no threshold reaches the target) |
+
+Reading:
+- The learned estimator ranks correct vs wrong answers much better than the raw similarity score
+  (AUROC 0.76 vs 0.60) and its probabilities are well calibrated (ECE under 0.02).
+- It is not usable for abstention yet. With a 6.7% base rate the confident set is tiny, and the
+  validation thresholds do not hold on test: every risk target was missed (e.g. target 0.5, actual 0.64).
+  Those test sets are a handful of queries (4 to 107), so the test risks are noisy too.
+- Consequence for the design: first-stage confidence is a routing signal (which queries to escalate to
+  the reranker/grounder), not a stopping signal. Calibrated stopping has to be fitted on the cascade
+  output (after reranking), where the base rate is higher. That is the E6 run to do once E3 exists.
 
 ## Next (in order)
 
