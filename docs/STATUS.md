@@ -149,6 +149,17 @@ Reading:
 - This is the fixed-budget reference for E5: every query pays 20 reranker calls. The adaptive policy has to match
   this accuracy with fewer calls.
 
+Rerank depth curve (offline, `scripts/analyze_rerank_depth.py`; depth k = rescore only the first k first-stage moments):
+
+| Reranker calls per query | 0 | 2 | 3 | 5 | 8 | 10 | 15 | 20 |
+|---|---|---|---|---|---|---|---|---|
+| VCMR 0.5 r1 | 12.80 | 14.17 | 15.11 | 15.86 | 16.99 | 17.12 | 17.61 | 17.39 |
+| VCMR 0.7 r1 | 4.65 | 5.08 | 5.32 | 5.94 | 6.42 | 6.64 | 6.77 | 6.75 |
+
+The curve is flat from about 10 calls: 10 calls give 98% of the top-20 result at half the cost, and going deeper
+than 15 does not help rank 1. More depth alone will not raise r1; a stronger reranker or better boundaries will.
+This curve is the non-adaptive reference the E5 policy has to beat.
+
 ### E0 on GPU: tuned scoring and calibration for SigLIP2-so400m
 
 Run dirs: `experiments/e0b-firststage-tuned-siglip2-so400m-p14-384-20261211-081428`,
