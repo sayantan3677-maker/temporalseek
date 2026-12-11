@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-11 02:50 UTC
+Last updated: 2026-12-11 04:05 UTC
 
 ## Where things are
 
@@ -86,6 +86,24 @@ Reading: doubling the frame rate changes every metric by well under the r1 confi
 For independent frame embeddings 1 fps is enough; extra frames only pay off for models that read
 motion (E1 clip embeddings).
 
+### E0 on GPU: SigLIP2-so400m frames (AMD MI300X)
+
+Run dir: `experiments/e0-charades-fig-siglip2-so400m-20261211-035848`. Same protocol as E0 (1 fps, mean-pooled
+frame vectors), larger image encoder (so400m, patch 14, 384 px). Index build 1,539 s on the MI300X while
+sharing the machine with another training job; peak VRAM 3.5 GB.
+
+| Variant | VCMR 0.5 r1 / r5 / r10 / r100 | VCMR 0.7 r1 / r5 / r10 / r100 | VR r1 / r5 / r10 / r100 | SVMR 0.5 r1 / 0.7 r1 |
+|---|---|---|---|---|
+| base, w10_s5 (E0 reference) | 6.75 / 16.45 / 22.47 / 48.28 | 3.25 / 7.61 / 10.43 / 21.88 | 15.67 / 32.96 / 42.69 / 78.60 | 43.36 / 18.41 |
+| so400m, w10_s5 | 10.11 / 21.88 / 28.66 / 54.57 | 5.03 / 10.27 / 13.25 / 24.78 | 19.95 / 39.65 / 49.65 / 82.28 | 49.60 / 21.24 |
+| so400m, w5_s2.5 | 7.31 / 15.59 / 20.89 / 43.84 | 2.74 / 7.12 / 9.70 / 21.10 | 21.96 / 42.66 / 52.55 / 84.81 | 36.80 / 14.19 |
+| so400m, w20_s10 | 3.55 / 7.90 / 9.65 / 15.94 | 0.83 / 1.91 / 2.28 / 3.55 | 17.18 / 35.43 / 43.58 / 77.88 | 16.51 / 3.31 |
+| so400m, ms_5_10_20 | 7.50 / 19.01 / 25.46 / 53.41 | 2.85 / 10.89 / 16.29 / 37.88 | 21.99 / 42.66 / 52.58 / 84.81 | 37.26 / 14.44 |
+
+Reading: the larger encoder lifts every metric by roughly half (r1 at IoU 0.5: 6.75 -> 10.11, at 0.7: 3.25 -> 5.03).
+The same patterns hold: 10 s windows are best for rank 1, multi-scale gives the best deep recall at IoU 0.7 (37.9 in
+the top 100). The train-split so400m index, tuned scoring and calibration are running next.
+
 ### E0b: first-stage scoring tuned on train videos (no model training)
 
 Run dir: `experiments/e0b-firststage-tuned-siglip2-base-p16-224-20261211-022510`, script `scripts/tune_first_stage.py`.
@@ -159,7 +177,9 @@ Reading:
 
 ## Open items
 
-- GPU node: not reachable on 10.20.0.0/24 yet; everything so far ran on the CPU head node.
+- Vultr A100 node: still not reachable on 10.20.0.0/24. GPU work runs on a separate AMD MI300X machine (192 GB VRAM, ROCm 10.0,
+  torch 2.15.0+rocm10.0, env `/root/venvs/ts-gpu`), shared with another training job. That machine has no GitHub login:
+  results are copied to the Vultr head node and committed from there.
 - Backup: only the git repo (private GitHub) is outside the cluster; indexes and run dirs are not.
 - Charades licence is non-commercial: evaluation only, no redistribution, not for product training.
 - Novelty gate (blueprint section 2) not started.
