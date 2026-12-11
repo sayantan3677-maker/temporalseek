@@ -67,7 +67,9 @@ class Qwen3VLReranker:
         return proc(text=text, images=images, videos=list(videos), video_metadata=list(metas),
                     padding=True, do_resize=False, return_tensors="pt", **video_kwargs)
 
-    def score(self, query: str, clips: list[list[Image.Image]]) -> list[float]:
+    def prepare(self, query: str, clips: list[list[Image.Image]]) -> list[dict]:
+        """CPU-only preprocessing of (query, clip) pairs into model-ready batches.
+        Safe to call from DataLoader worker processes (does not touch the GPU)."""
         pairs = []
         for frames in clips:
             frames = [self._shrink(f) for f in frames]
@@ -75,10 +77,17 @@ class Qwen3VLReranker:
                 frames = frames * 2
             pairs.append(self.rr.format_mm_instruction(query, None, None, None, None, frames,
                                                        instruction=self.instruction))
+        return [dict(self._tokenize(pairs[i:i + self.batch_size])) for i in range(0, len(pairs), self.batch_size)]
+
+    def score_prepared(self, batches: list[dict]) -> list[float]:
+        from transformers import BatchFeature
+
         out: list[float] = []
-        for i in range(0, len(pairs), self.batch_size):
-            inputs = self._tokenize(pairs[i:i + self.batch_size]).to(self.rr.model.device)
-            s = self.rr.compute_scores(inputs)
+        for b in batches:
+            s = self.rr.compute_scores(BatchFeature(b).to(self.rr.model.device))
             out.extend(s if isinstance(s, list) else [s])
-        self.calls += len(pairs)
+        self.calls += len(out)
         return out
+
+    def score(self, query: str, clips: list[list[Image.Image]]) -> list[float]:
+        return self.score_prepared(self.prepare(query, clips))

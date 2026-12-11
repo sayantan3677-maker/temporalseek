@@ -1,21 +1,17 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-11 07:15 UTC
+Last updated: 2026-12-11 09:20 UTC
 
 ## Where things are
 
-| What | Location |
-|---|---|
-| Code (git repo, not yet committed/pushed) | head node `/root/temporalseek` |
-| VERIFIED annotations (commit a22cc63) | `/root/ext/VERIFIED/fine-grained-anno` |
-| Charades 480p videos (9,848 files, 16 GB) | `/root/data/charades/Charades_v1_480` |
-| Indexes (embeddings + manifests) | `/root/indexes/<dataset>-<split>-<model>-<hash>` |
-| Run outputs | `/root/temporalseek/experiments/<run>-<timestamp>/metrics.json` |
-| Logs | `/root/logs` |
-| Python env (CPU head node) | `/root/venvs/ts-cpu` |
-
-Compute: head node 16 vCPU / 64 GB, no GPU (45.63.16.103, private 10.20.0.3). A100 80 GB node: provisioning.
+- Repo: private GitHub `sayantan3677-maker/temporalseek` (branch `main`).
+- Compute: AMD MI300X machine (192 GB VRAM, 20 vCPU, ROCm 10.0), shared with an unrelated training job that must not be
+  disturbed. The Vultr cluster used for the CPU-only stages was deleted on 2026-12-11; its indexes, run dirs and logs
+  were copied here first (`/root/vultr_backup` holds the logs and prediction files).
+- Code `/root/temporalseek`, env `/root/venvs/ts-gpu` (torch 2.15.0+rocm10.0, transformers 5.27.0), logs `/root/logs`,
+  indexes `/root/indexes`, videos `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, models `/root/models/hf`.
+- GPU jobs run one at a time under `/root/logs/watchdog.sh` (kills a TemporalSeek job whose log stalls for 5 minutes).
 
 ## Roadmap state (blueprint section 10)
 
@@ -24,7 +20,7 @@ Compute: head node 16 vCPU / 64 GB, no GPU (45.63.16.103, private 10.20.0.3). A1
 | M0 environment | CPU head node ready. GPU node pending; `scripts/setup_gpu_env.sh` prepared. No backup outside the cluster yet. |
 | M1 baseline | **Done.** E0 (SigLIP2 base and so400m frames) and E1 (Qwen3-VL-Embedding-2B clips) evaluated on the full Charades-FIG test protocol. |
 | M2 reproduction | Not started. |
-| M3 localization | Not started. |
+| M3 localization | Started: E3 fixed-budget reranker done with the 2B model; grounder (E4) not started. |
 | M4 controller | Not started. |
 | M5 calibration | Not started. |
 | M6 research | Not started. |
@@ -130,6 +126,45 @@ Incident: at 04:21 UTC the MI300X hung with three processes on it (two TemporalS
 job that shares the machine); all three froze for about two hours until the TemporalSeek jobs were stopped. GPU jobs
 now run one at a time under a watchdog (`/root/logs/watchdog.sh`) that kills a TemporalSeek job whose log stalls for 5 minutes.
 
+### E3: fixed-budget reranking, Qwen3-VL-Reranker-2B on the top 20 (AMD MI300X)
+
+Run dir: `experiments/e1-charades-fig-qwen3vl-emb-2b-20261211-091159`. First stage = Qwen3-VL-Embedding-2B,
+multi-scale 5/10/20 s windows. The reranker rescores the top 20 moments per query (clips at 2 fps, up to 16 frames,
+448 px); ranks 21-100 keep their first-stage order, so r100 cannot change.
+
+| Stage (test, 3,720 queries) | VCMR 0.5 r1 / r5 / r10 / r100 | VCMR 0.7 r1 / r5 / r10 / r100 | r1 95% CI at 0.5 | r1 95% CI at 0.7 |
+|---|---|---|---|---|
+| First stage, 10 s windows (best single-stage r1) | 14.22 / 31.72 / 39.03 / 64.62 | 5.86 / 14.87 / 18.01 / 29.01 | | |
+| First stage, multi-scale (reranker input) | 12.80 / 29.17 / 36.88 / 66.96 | 4.65 / 15.83 / 22.61 / 45.75 | 11.7 - 13.8 | 4.0 - 5.3 |
+| + reranker on top 20 | 17.39 / 36.21 / 42.72 / 66.96 | 6.75 / 21.10 / 26.61 / 45.75 | 16.2 - 18.6 | 6.0 - 7.5 |
+
+Cost: 20 reranker calls per query, 1.27 s GPU time per query (p50 1.17, p95 1.85) while sharing the GPU, peak VRAM 6.1 GB.
+Preprocessing runs in 12 CPU workers (it was 5.7 s per query single-process).
+
+Reading:
+- The reranker adds 4.6 points of r1 at IoU 0.5 and 2.1 at IoU 0.7 over its input, with non-overlapping confidence
+  intervals, and beats the best single-stage setting (14.22 / 5.86).
+- Headroom is large: only 26.6% of queries have a correct IoU-0.7 moment in the reranked top 10, but 45.8% have one
+  in the top 100. Reranking deeper than 20 and better boundaries (E4 grounder) are the obvious next gains.
+- This is the fixed-budget reference for E5: every query pays 20 reranker calls. The adaptive policy has to match
+  this accuracy with fewer calls.
+
+### E0 on GPU: tuned scoring and calibration for SigLIP2-so400m
+
+Run dirs: `experiments/e0b-firststage-tuned-siglip2-so400m-p14-384-20261211-081428`,
+`experiments/e6-calib-firststage-siglip2-so400m-p14-384-20261211-083109`. Same procedure as for SigLIP2-base
+(fitted on train-split videos only, frozen on test).
+
+| so400m scoring (test) | VCMR 0.5 r1 / r5 / r10 / r100 | VCMR 0.7 r1 / r5 / r10 / r100 | VR r1 |
+|---|---|---|---|
+| 10 s windows | 10.11 / 21.88 / 28.66 / 54.57 | 5.03 / 10.27 / 13.25 / 24.78 | 19.95 |
+| Dense multi-scale, raw | 6.02 / 18.12 / 24.60 / 52.69 | 1.34 / 8.06 / 13.04 / 32.98 | 22.28 |
+| Dense multi-scale, tuned | 11.59 / 19.46 / 25.24 / 52.20 | 5.78 / 11.08 / 15.05 / 34.01 | 22.20 |
+
+Calibration (top-1 correct at IoU 0.5 / 0.7): base rate 10.0% / 5.0%, raw-score AUROC 0.585 / 0.588, calibrated AUROC
+0.764 / 0.772, ECE 0.015 / 0.011. Risk targets are again missed on test (target 0.5 -> 0.63 at 6.1% coverage).
+Same conclusion as for the base model: first-stage confidence is a routing signal, not a stopping signal.
+
 ### E0b: first-stage scoring tuned on train videos (no model training)
 
 Run dir: `experiments/e0b-firststage-tuned-siglip2-base-p16-224-20261211-022510`, script `scripts/tune_first_stage.py`.
@@ -193,19 +228,14 @@ Reading:
 
 ## Next (in order)
 
-1. (done) E0 on CPU, train-split index, 2 fps ablation, first-stage calibration, tuned first-stage scoring.
-2. GPU node up (still not visible as of the timestamp above): run `scripts/setup_gpu_env.sh` and
-   `scripts/bootstrap_data.sh`, then run in parallel on the A100: E0 with SigLIP2-so400m, E1 with
-   Qwen3-VL-Embedding-2B and 8B (profile VRAM/throughput at batch 1, then raise batch size).
-3. E3 reranker on the best first stage (2B, then 8B as an upper bound), using the tuned multi-scale candidates.
-4. E6 calibrated stopping fitted on the reranked output (train split), frozen on test.
-5. E4 grounding (VideoMind-2B), then E5 adaptive policy, E2 captions + rank fusion, E7.
+1. (running) Qwen3-VL-Embedding-8B index + eval, then Qwen3-VL-Reranker-8B on its top 20 (upper bound).
+2. Reranker depth ablation (top 10 / 20 / 50) and train-split reranker scores, needed to fit E5 and E6.
+3. E6 calibrated stopping fitted on reranked output (train split), frozen on test.
+4. E5 adaptive policy: route queries by first-stage confidence, compare accuracy vs reranker calls against fixed top 20.
+5. E4 grounding (VideoMind-2B), E2 captions + rank fusion, E7 event constraints.
 
 ## Open items
 
-- Vultr A100 node: still not reachable on 10.20.0.0/24. GPU work runs on a separate AMD MI300X machine (192 GB VRAM, ROCm 10.0,
-  torch 2.15.0+rocm10.0, env `/root/venvs/ts-gpu`), shared with another training job. That machine has no GitHub login:
-  results are copied to the Vultr head node and committed from there.
 - Backup: only the git repo (private GitHub) is outside the cluster; indexes and run dirs are not.
 - Charades licence is non-commercial: evaluation only, no redistribution, not for product training.
 - Novelty gate (blueprint section 2) not started.

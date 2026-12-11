@@ -19,6 +19,8 @@ import torch
 from torch.utils.data import DataLoader, Dataset
 from tqdm import tqdm
 
+torch.multiprocessing.set_sharing_strategy("file_system")  # many tensors per item: avoid fd exhaustion
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from temporalseek.config import index_dir, load_config  # noqa: E402
@@ -82,20 +84,35 @@ def main():
         torch.cuda.reset_peak_memory_stats()
     reranked, lat = [], []
     max_frames = rc.get("max_frames", 16)
-    for q, p in zip(tqdm(queries, desc="rerank"), first):
+
+    class _Prep(Dataset):  # CPU preprocessing per query, run in forked workers (frames shared copy-on-write)
+        def __len__(self):
+            return len(queries)
+
+        def __getitem__(self, qi):
+            clips = []
+            for m in first[qi][:top_n]:
+                pts, frames = cache[m.video_id]
+                sel = [f for t, f in zip(pts, frames) if m.start_s <= t < m.end_s] or [frames[int(np.argmin(np.abs(pts - (m.start_s + m.end_s) / 2)))]]
+                if len(sel) > max_frames:
+                    sel = [sel[i] for i in np.linspace(0, len(sel) - 1, max_frames).round().astype(int)]
+                clips.append(sel)
+            return rr.prepare(queries[qi].text, clips)
+
+    nw = rc.get("prep_workers", 12)
+    loader = DataLoader(_Prep(), batch_size=None, shuffle=False, num_workers=nw,
+                        prefetch_factor=2 if nw else None, collate_fn=lambda x: x,
+                        worker_init_fn=lambda _: torch.set_num_threads(1),
+                        multiprocessing_context="fork" if nw else None)
+    t_wall = time.time()
+    for p, batches in zip(first, tqdm(loader, total=len(queries), desc="rerank")):
         t0 = time.perf_counter()
-        clips = []
-        for m in p[:top_n]:
-            pts, frames = cache[m.video_id]
-            sel = [f for t, f in zip(pts, frames) if m.start_s <= t < m.end_s] or [frames[int(np.argmin(np.abs(pts - (m.start_s + m.end_s) / 2)))]]
-            if len(sel) > max_frames:
-                sel = [sel[i] for i in np.linspace(0, len(sel) - 1, max_frames).round().astype(int)]
-            clips.append(sel)
-        scores = rr.score(q.text, clips)
+        scores = rr.score_prepared(batches)
         order = np.argsort(-np.asarray(scores), kind="stable")
         head = [Moment(p[i].video_id, p[i].start_s, p[i].end_s, float(scores[i])) for i in order]
         reranked.append(head + p[top_n:])
         lat.append(time.perf_counter() - t0)
+    t_wall = time.time() - t_wall
 
     after, ranks = moment_metrics(reranked, gts)
     res = {"run_name": cfg["run_name"], "first_stage_variant": rc["variant"], "top_n": top_n,
@@ -103,6 +120,7 @@ def main():
            "debug_subset": bool(args.max_queries),
            "VCMR_first_stage": base, "VCMR_reranked": after,
            "rerank_calls_per_query": rr.calls / max(1, len(queries)),
+           "rerank_wall_s_per_query": t_wall / max(1, len(queries)), "prep_workers": nw,
            "rerank_gpu_s_per_query": {"mean": float(np.mean(lat)), "p50": float(np.percentile(lat, 50)),
                                       "p95": float(np.percentile(lat, 95))},
            "peak_vram_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2) if torch.cuda.is_available() else None}
