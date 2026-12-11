@@ -1,0 +1,40 @@
+{
+  "run_name": "e4-trainfold0-ground-qwen3vl-8b",
+  "grounder": {
+    "model_id": "Qwen/Qwen3-VL-8B-Instruct",
+    "revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+    "frame_max_pixels": 200704
+  },
+  "fps": 2.0,
+  "max_side": 448,
+  "n_queries": 400,
+  "debug_subset": true,
+  "split": "train",
+  "fold": {
+    "n_videos": 1334,
+    "seed": 0,
+    "index": 0
+  },
+  "grounder_calls_per_query": 1.0,
+  "grounder_gpu_s_per_call": {
+    "mean": 0.8771584582424293,
+    "p50": 0.8092129766873768,
+    "p95": 1.297996118162109
+  },
+  "wall_s_per_query": 0.907988720536232,
+  "peak_vram_gb": 40.93,
+  "unparseable_frac": 0.005,
+  "SVMR_grounder": {
+    "r1@0.5": 54.0,
+    "r1@0.7": 28.249999999999996,
+    "mIoU": 48.002997961276634,
+    "r1@0.5_ci95": [
+      4925.0,
+      5850.0
+    ],
+    "r1@0.7_ci95": [
+      2375.0,
+      3300.0
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+# E4: larger grounder on the Charades-FIG test split.
+run_name: e4-charades-fig-ground-qwen3vl-32b
+
+paths:
+  anno_root: /root/ext/VERIFIED/fine-grained-anno
+  video_root: /root/data/charades/Charades_v1_480
+  index_root: /root/indexes
+  experiments_root: experiments
+
+dataset:
+  name: charades-fig
+  split: test
+  query_field: fig_desc
+
+grounding:
+  fps: 2.0
+  max_side: 448
+  batch_size: 8
+  prep_workers: 8
+  model:
+    model_id: Qwen/Qwen3-VL-32B-Instruct
+    revision: 0cfaf48183f594c314753d30a4c4974bc75f3ccb
+    frame_max_pixels: 200704

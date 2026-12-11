@@ -1,0 +1,40 @@
+{
+  "run_name": "e4-trainfold0-ground-qwen3vl-32b",
+  "grounder": {
+    "model_id": "Qwen/Qwen3-VL-32B-Instruct",
+    "revision": "0cfaf48183f594c314753d30a4c4974bc75f3ccb",
+    "frame_max_pixels": 200704
+  },
+  "fps": 2.0,
+  "max_side": 448,
+  "n_queries": 400,
+  "debug_subset": true,
+  "split": "train",
+  "fold": {
+    "n_videos": 1334,
+    "seed": 0,
+    "index": 0
+  },
+  "grounder_calls_per_query": 1.0,
+  "grounder_gpu_s_per_call": {
+    "mean": 2.241214329877457,
+    "p50": 2.1102824724371203,
+    "p95": 2.9634655073875362
+  },
+  "wall_s_per_query": 2.2731263029575346,
+  "peak_vram_gb": 103.31,
+  "unparseable_frac": 0.015,
+  "SVMR_grounder": {
+    "r1@0.5": 52.0,
+    "r1@0.7": 25.75,
+    "mIoU": 48.27740022945178,
+    "r1@0.5_ci95": [
+      47.0,
+      56.75
+    ],
+    "r1@0.7_ci95": [
+      21.5,
+      30.0
+    ]
+  }
+}
