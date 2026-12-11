@@ -1,17 +1,22 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-11 17:30 UTC
+Last updated: 2026-12-11 17:50 UTC
 
 ## Where things are
 
-- Repo: private GitHub `sayantan3677-maker/temporalseek` (branch `main`).
-- Compute: AMD MI300X machine (192 GB VRAM, 20 vCPU, ROCm 10.0), shared with an unrelated training job that must not be
-  disturbed. The Vultr cluster used for the CPU-only stages was deleted on 2026-12-11; its indexes, run dirs and logs
-  were copied here first (`/root/vultr_backup` holds the logs and prediction files).
-- Code `/root/temporalseek`, env `/root/venvs/ts-gpu` (torch 2.15.0+rocm10.0, transformers 5.27.0), logs `/root/logs`,
-  indexes `/root/indexes`, videos `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, models `/root/models/hf`.
-- GPU jobs run one at a time under `/root/logs/watchdog.sh` (kills a TemporalSeek job whose log stalls for 5 minutes).
+- **No machine is running.** All runs were stopped on 2026-12-11 17:43 UTC because the AMD MI300X machine was being
+  deleted. Nothing is in progress.
+- Repo: private GitHub `sayantan3677-maker/temporalseek` (branch `main`): all code, configs, metrics and this file.
+- Artifacts that are not in git are attached to the private release `artifacts-2026-12-11` on the same repo:
+  `predictions.tar.gz` (saved scores of every run, needed to refit E5/E6 on CPU), `logs-and-ops.tar.gz` (run logs,
+  queue and watchdog scripts, the earlier Vultr logs) and one `index-<name>.tar` per embedding index (8 indexes, 2.8 GB).
+- To resume on a new machine: clone the repo, create the env (`torch` for the machine's GPU, `transformers` 5.27,
+  `accelerate av faiss-cpu scikit-learn scipy qwen-vl-utils`), download the release assets
+  (`gh release download artifacts-2026-12-11`), untar indexes into the configured `index_root` and predictions into the
+  repo root, re-download Charades_v1_480 into `video_root`. Models download from Hugging Face at the pinned revisions.
+- Interrupted, to be rerun: grounder on the top 3 videos (train fold and test; about 10% done, no partial output kept)
+  and the 2B reranker on the train fold (9% done).
 
 ## Roadmap state (blueprint section 10)
 
@@ -411,13 +416,13 @@ Reading:
 
 ## Next (in order)
 
-1. (running) Grounder on the top 3 videos, train fold and test; 2B reranker scores on the train fold.
+1. (interrupted, rerun) Grounder on the top 3 videos, train fold and test; 2B reranker scores on the train fold.
 2. Policy across rerankers (none / 2B / 8B) and a calibrator for the grounded answer.
 4. E4 follow-ups: ground the top 3 videos and pick between them; grounder scores on the train fold for calibration.
 5. E2 captions + rank fusion, E7 event constraints.
 
 ## Open items
 
-- Backup: only the git repo (private GitHub) is outside the cluster; indexes and run dirs are not.
+- Backup: code and metrics are in git; saved scores, logs and indexes are in the private release `artifacts-2026-12-11`. Videos and model weights are not backed up (both can be downloaded again).
 - Charades licence is non-commercial: evaluation only, no redistribution, not for product training.
 - Novelty gate (blueprint section 2) not started.
