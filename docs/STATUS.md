@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-11 09:20 UTC
+Last updated: 2026-12-11 11:00 UTC
 
 ## Where things are
 
@@ -125,6 +125,27 @@ Reading:
 Incident: at 04:21 UTC the MI300X hung with three processes on it (two TemporalSeek jobs and the unrelated training
 job that shares the machine); all three froze for about two hours until the TemporalSeek jobs were stopped. GPU jobs
 now run one at a time under a watchdog (`/root/logs/watchdog.sh`) that kills a TemporalSeek job whose log stalls for 5 minutes.
+
+### E1 upper bound: Qwen3-VL-Embedding-8B clips (AMD MI300X)
+
+Run dir: `experiments/e1-charades-fig-qwen3vl-emb-8b-20261211-105255`. Same setup as the 2B run. Index build 6,010 s
+(4.5 s/video while sharing the GPU), peak VRAM 22.1 GB at batch 16.
+
+| Variant | VCMR 0.5 r1 / r5 / r10 / r100 | VCMR 0.7 r1 / r5 / r10 / r100 | VR r1 / r5 / r10 / r100 | SVMR 0.5 r1 / 0.7 r1 | Latency p50 |
+|---|---|---|---|---|---|
+| 2B, w10_s5 | 14.22 / 31.72 / 39.03 / 64.62 | 5.86 / 14.87 / 18.01 / 29.01 | 26.26 / 49.44 / 59.81 / 89.30 | 51.02 / 20.65 | 30.8 ms |
+| 8B, w10_s5 | 17.34 / 37.07 / 45.67 / 68.52 | 7.77 / 16.51 / 20.27 / 30.08 | 30.62 / 56.75 / 67.31 / 92.61 | 52.61 / 21.64 | 32.4 ms |
+| 8B, w5_s2.5 | 13.12 / 28.76 / 36.72 / 58.82 | 4.92 / 12.66 / 16.37 / 28.04 | 33.79 / 58.87 / 69.11 / 93.95 | 41.08 / 16.37 | 39.5 ms |
+| 8B, w20_s10 | 5.73 / 11.32 / 14.06 / 19.01 | 0.99 / 2.31 / 2.80 / 4.01 | 27.55 / 51.88 / 63.01 / 90.08 | 16.32 / 3.36 | 32.5 ms |
+| 2B, ms_5_10_20 | 12.80 / 29.17 / 36.88 / 66.96 | 4.65 / 15.83 / 22.61 / 45.75 | 29.44 / 52.88 / 62.85 / 90.91 | 43.74 / 16.67 | 42.0 ms |
+| 8B, ms_5_10_20 | 15.40 / 35.35 / 44.97 / 74.97 | 5.78 / 19.73 / 27.88 / 52.15 | 34.68 / 59.97 / 69.81 / 94.57 | 44.78 / 17.82 | 48.0 ms |
+
+Reading:
+- The 8B embedder alone (17.34 / 7.77 with 10 s windows) matches the 2B embedder plus 2B reranker (17.39 / 6.75) at
+  IoU 0.5 and beats it at IoU 0.7, with no reranker calls. Index cost is about 1.7x in time and VRAM.
+- As with 2B, the gain is in video retrieval (VR r1 26.3 -> 30.6); localisation with the video given barely moves
+  (SVMR 51.0 -> 52.6). Window boundaries remain the limit at IoU 0.7.
+- Multi-scale 8B puts a correct IoU-0.7 moment in the top 100 for 52% of queries: the pool for the 8B reranker (running).
 
 ### E3: fixed-budget reranking, Qwen3-VL-Reranker-2B on the top 20 (AMD MI300X)
 
