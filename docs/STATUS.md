@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-11 13:25 UTC
+Last updated: 2026-12-11 14:00 UTC
 
 ## Where things are
 
@@ -213,6 +213,31 @@ Reading:
 - The curve is still rising at 20 calls for IoU 0.5 (unlike the 2B curve, flat from 10), but flat from 10 at IoU 0.7.
   10 calls give 97% of the top-20 result at IoU 0.5.
 
+### E3 mixed cascade: 8B embedder first stage + 2B reranker (AMD MI300X)
+
+Run dir: `experiments/e3-charades-fig-emb8b-rerank2b-20261211-135535`. Same first stage and protocol as the 8B run
+above, with Qwen3-VL-Reranker-2B instead of the 8B reranker.
+
+| Reranker on the 8B first stage (top 20) | VCMR 0.5 r1 / r5 / r10 | VCMR 0.7 r1 / r5 / r10 | r1 95% CI at 0.5 | r1 95% CI at 0.7 | GPU s per query | Peak VRAM |
+|---|---|---|---|---|---|---|
+| none (multi-scale first stage) | 15.40 / 35.35 / 44.97 | 5.78 / 19.73 / 27.88 | 14.3 - 16.6 | 5.1 - 6.6 | 0 | |
+| 2B reranker | 19.62 / 41.94 / 50.30 | 7.39 / 24.81 / 31.56 | 18.4 - 20.9 | 6.6 - 8.2 | 0.65 | 6.1 GB |
+| 8B reranker | 21.85 / 43.87 / 51.75 | 8.23 / 26.37 / 32.74 | 20.6 - 23.2 | 7.4 - 9.1 | about 1.6 | 17.7 GB |
+
+Both timings are with the GPU to itself (the 8B figure is the second half of its run).
+
+| Reranker calls per query (2B reranker) | 0 | 2 | 3 | 5 | 8 | 10 | 15 | 20 |
+|---|---|---|---|---|---|---|---|---|
+| VCMR 0.5 r1 | 15.40 | 17.07 | 17.82 | 18.58 | 19.06 | 19.54 | 19.73 | 19.62 |
+| VCMR 0.7 r1 | 5.78 | 6.24 | 6.59 | 7.15 | 7.47 | 7.47 | 7.74 | 7.39 |
+
+Reading:
+- The 2B reranker recovers about two thirds of the 8B reranker's gain (4.2 of 6.5 points at IoU 0.5) at about 40% of
+  the GPU time and a third of the VRAM. The 8B reranker is still better; its interval at IoU 0.5 barely overlaps.
+- The first stage matters more than the reranker: swapping the 2B embedder for the 8B one under the same 2B reranker
+  moves r1 from 17.39 to 19.62, and the embedder cost is paid once at indexing time, not per query.
+- This gives E5 three price points per query (no reranker, 2B, 8B), so the policy can choose a reranker as well as a depth.
+
 ### E0 on GPU: tuned scoring and calibration for SigLIP2-so400m
 
 Run dirs: `experiments/e0b-firststage-tuned-siglip2-so400m-p14-384-20261211-081428`,
@@ -292,11 +317,10 @@ Reading:
 
 ## Next (in order)
 
-1. (running) Mixed cascade: 8B embedder first stage + 2B reranker, to see whether the cheap reranker is enough.
-2. Train-fold first stage (8B embedder) and reranker scores on train queries, needed to fit E5 and E6. This is the last job that needs the large GPU.
-3. E6 calibrated stopping fitted on reranked output (train split), frozen on test.
-4. E5 adaptive policy: route queries by first-stage confidence, compare accuracy vs reranker calls against fixed top 20.
-5. E4 grounding (VideoMind-2B), E2 captions + rank fusion, E7 event constraints.
+1. (running) Train fold 0 (1,334 train videos, 3,117 queries, disjoint from test): 8B embedder index, first stage, then 8B and 2B reranker scores. Needed to fit E5 and E6; the last job that needs the large GPU.
+2. E6 calibrated stopping fitted on reranked output (train split), frozen on test.
+3. E5 adaptive policy: route queries by first-stage confidence, compare accuracy vs reranker calls against fixed top 20.
+4. E4 grounding (VideoMind-2B), E2 captions + rank fusion, E7 event constraints.
 
 ## Open items
 
