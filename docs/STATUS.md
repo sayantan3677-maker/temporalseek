@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-11 14:00 UTC
+Last updated: 2026-12-11 17:30 UTC
 
 ## Where things are
 
@@ -20,7 +20,7 @@ Last updated: 2026-12-11 14:00 UTC
 | M0 environment | **Done** on the AMD MI300X machine (ROCm). A second, smaller GPU server (2 x 16 GB A16) is planned for the stages that do not need the 8B models. |
 | M1 baseline | **Done.** E0 (SigLIP2 base and so400m frames) and E1 (Qwen3-VL-Embedding-2B clips) evaluated on the full Charades-FIG test protocol. |
 | M2 reproduction | Not started. |
-| M3 localization | Started: E3 fixed-budget reranker done with the 2B and 8B models; grounder (E4) not started. |
+| M3 localization | **Done.** E3 fixed-budget reranker (2B and 8B) and E4 grounder (Qwen3-VL-8B-Instruct) evaluated on the full test protocol. |
 | M4 controller | Not started. |
 | M5 calibration | Not started. |
 | M6 research | Not started. |
@@ -238,6 +238,48 @@ Reading:
   moves r1 from 17.39 to 19.62, and the embedder cost is paid once at indexing time, not per query.
 - This gives E5 three price points per query (no reranker, 2B, 8B), so the policy can choose a reranker as well as a depth.
 
+### E4: generative grounder on the cascade's top video (AMD MI300X)
+
+Run dir: `experiments/e4-charades-fig-ground-qwen3vl-8b-20261211-172026`. Grounder = Qwen3-VL-8B-Instruct, zero-shot:
+it reads the whole video (2 fps, 448 px) with the query and generates a start and end time. Code:
+`temporalseek/models/qwen3vl_grounder.py`, `scripts/run_grounding.py`. The blueprint names VideoMind-2B for this role;
+Qwen3-VL-Instruct was used instead because it runs in the existing environment and is a newer, larger model. VideoMind
+was not measured.
+
+Model choice was made on train fold 0 (first 400 queries, correct video given), not on test:
+
+| Grounder (train fold, 400 queries) | SVMR r1@0.5 | r1@0.7 | mIoU | GPU s per call | Peak VRAM |
+|---|---|---|---|---|---|
+| Qwen3-VL-8B-Instruct | 54.00 | 28.25 | 48.00 | 0.88 | 40.9 GB |
+| Qwen3-VL-32B-Instruct | 52.00 | 25.75 | 48.28 | 2.24 | 103.3 GB |
+
+The 32B model is not better (difference within noise at n=400) and costs 2.5x, so the 8B model was used on test.
+
+Test result. The cascade is 8B embedder -> 8B reranker on the top 20 -> grounder on the single top-ranked video; the
+grounded span is placed in front of that video's window moments.
+
+| Stage (test, 3,720 queries) | VCMR 0.5 r1 / r5 / r10 | VCMR 0.7 r1 / r5 / r10 | r1 95% CI at 0.5 | r1 95% CI at 0.7 |
+|---|---|---|---|---|
+| 8B embedder + 8B reranker (windows) | 21.85 / 43.87 / 51.75 | 8.23 / 26.37 / 32.74 | 20.6 - 23.2 | 7.4 - 9.1 |
+| + grounder on the top video | **24.22** / 44.19 / 52.37 | **12.28** / 29.49 / 35.94 | 22.9 - 25.6 | 11.3 - 13.3 |
+
+| Single-video retrieval (correct video given, test) | r1@0.5 | r1@0.7 |
+|---|---|---|
+| Best fixed windows (8B embedder, 10 s) | 52.61 | 21.64 |
+| Grounder | 53.66 | 25.70 |
+
+Cost: one grounder call per query for the cascade (0.74 s GPU per call while sharing the GPU, peak VRAM 41.7 GB at
+batch 8); 0.05% of answers could not be parsed and fall back to the window.
+
+Reading:
+- The grounder adds 4.1 points of r1 at IoU 0.7 (8.23 -> 12.28, a 49% relative gain, intervals far apart) and 2.4 points
+  at IoU 0.5. This is the gain the reranker could not deliver: boundaries, not ranking.
+- Current best: 24.22 / 12.28, against 2.61 / 0.94 for SQuiDNet (trained) in the VERIFIED paper.
+- The remaining ceiling is video retrieval: the cascade's top video is correct for only 43.8% of queries, and with the
+  correct video the grounder reaches 53.7 / 25.7. Grounding more than one video and choosing between them is the next lever.
+- The grounder is only modestly better than fixed windows at IoU 0.5 when the video is given (53.7 vs 52.6); its
+  advantage is at IoU 0.7.
+
 ### E0 on GPU: tuned scoring and calibration for SigLIP2-so400m
 
 Run dirs: `experiments/e0b-firststage-tuned-siglip2-so400m-p14-384-20261211-081428`,
@@ -320,7 +362,8 @@ Reading:
 1. (running) Train fold 0 (1,334 train videos, 3,117 queries, disjoint from test): 8B embedder index, first stage, then 8B and 2B reranker scores. Needed to fit E5 and E6; the last job that needs the large GPU.
 2. E6 calibrated stopping fitted on reranked output (train split), frozen on test.
 3. E5 adaptive policy: route queries by first-stage confidence, compare accuracy vs reranker calls against fixed top 20.
-4. E4 grounding (VideoMind-2B), E2 captions + rank fusion, E7 event constraints.
+4. E4 follow-ups: ground the top 3 videos and pick between them; grounder scores on the train fold for calibration.
+5. E2 captions + rank fusion, E7 event constraints.
 
 ## Open items
 
