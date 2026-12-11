@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-11 00:15 UTC
+Last updated: 2026-12-11 03:20 UTC
 
 ## Where things are
 
@@ -70,6 +70,48 @@ Reading the numbers:
 - 10 s windows are best at rank 1. Mixing 5/10/20 s windows helps deep recall (0.7/r100) but hurts rank 1, because mean-pooled short windows get systematically higher scores than long ones. Scores are not comparable across window lengths without normalisation.
 - Fixed windows cap boundary precision (0.7 IoU is roughly half of 0.5 IoU), which is what the grounding stage (E4) is for.
 
+### E0 detail: frame-rate ablation (SigLIP2-base, 2 fps vs 1 fps)
+
+Run dir: `experiments/e0-charades-fig-siglip2-base-fps2-20261211-020120`. Same protocol as E0, frames sampled at 2 fps.
+
+| Variant | fps | VCMR 0.5 r1 / r5 / r10 / r100 | VCMR 0.7 r1 / r5 / r10 / r100 | VR r1 | SVMR 0.5 r1 / 0.7 r1 |
+|---|---|---|---|---|---|
+| w10_s5 | 1 | 6.75 / 16.45 / 22.47 / 48.28 | 3.25 / 7.61 / 10.43 / 21.88 | 15.67 | 43.36 / 18.41 |
+| w10_s5 | 2 | 6.88 / 16.61 / 22.85 / 48.23 | 3.44 / 7.61 / 10.24 / 21.72 | 15.99 | 43.52 / 18.63 |
+| ms_5_10_20 | 1 | 4.95 / 13.63 / 18.58 / 44.95 | 1.96 / 7.69 / 11.21 / 31.13 | 17.34 | 32.28 / 12.39 |
+| ms_5_10_20 | 2 | 5.43 / 13.49 / 18.71 / 44.73 | 2.12 / 7.93 / 11.77 / 31.13 | 17.58 | 33.15 / 13.25 |
+
+Cost: 78,655 frame rows (2x), index build 6,787 s on CPU vs 4,085 s, index 121 MB vs 58 MB.
+Reading: doubling the frame rate changes every metric by well under the r1 confidence interval.
+For independent frame embeddings 1 fps is enough; extra frames only pay off for models that read
+motion (E1 clip embeddings).
+
+### E0b: first-stage scoring tuned on train videos (no model training)
+
+Run dir: `experiments/e0b-firststage-tuned-siglip2-base-p16-224-20261211-022510`, script `scripts/tune_first_stage.py`.
+Dense windows of 4/6/8/10/12/16/20/30 s (stride = length/4, 117k windows on test) scored as
+`z(q,w) + b[length] + alpha * best z in the same video`. The 8 length offsets and alpha were fitted
+on a test-sized fold of train videos (1,334 videos, 3,117 queries), checked on a second disjoint train
+fold, and applied frozen to test.
+
+| Scoring (test, 3,720 queries) | VCMR 0.5 r1 / r5 / r10 / r100 | VCMR 0.7 r1 / r5 / r10 / r100 | VR r1 / r5 / r10 / r100 |
+|---|---|---|---|
+| E0 reference: 10 s windows only | 6.75 / 16.45 / 22.47 / 48.28 | 3.25 / 7.61 / 10.43 / 21.88 | 15.67 / 32.96 / 42.69 / 78.60 |
+| Dense multi-scale, raw scores | 4.09 / 12.47 / 17.61 / 43.98 | 1.10 / 5.54 / 8.60 / 26.37 | 17.90 / 35.99 / 45.75 / 80.51 |
+| + length offsets | 7.63 / 15.73 / 21.99 / 48.23 | 2.85 / 6.67 / 10.30 / 25.54 | 16.53 / 34.09 / 44.11 / 79.19 |
+| + length offsets + video evidence | 8.33 / 16.13 / 21.88 / 48.44 | 3.09 / 7.72 / 11.32 / 29.46 | 17.31 / 35.86 / 45.54 / 80.32 |
+
+Fitted values: b = [-2.0, -0.75, 0, -2.0, 0, -2.0, 0, 0] for the eight lengths, alpha = 2.0.
+Held-out train fold r1 (IoU 0.5 / 0.7): 3.74 / 1.00 untuned -> 9.02 / 4.09 tuned.
+
+Reading:
+- Correcting the length bias turns multi-scale from a loss into a gain: r1 at IoU 0.5 goes 6.75 -> 8.33,
+  and recall at IoU 0.7 in the top 100 goes 21.9 -> 29.5, which is what the reranker will draw from.
+- r1 at IoU 0.7 does not improve (3.09 vs 3.25): picking the exact boundary is still beyond pooled
+  frame vectors. That is the job of the reranker/grounder.
+- Caveat: alpha and three offsets ended on the edge of the search grid (2.0 and -2.0), so the fit is
+  not at its optimum; a wider grid is being run.
+
 ### E6 (first piece): confidence calibration on the first stage alone
 
 Run dir: `experiments/e6-calib-firststage-siglip2-base-p16-224-20261211-000532`.
@@ -104,15 +146,17 @@ Reading:
 
 ## Next (in order)
 
-1. (done) E0 on CPU. Head node is now indexing the train split for controller fitting.
-2. GPU node up: run `scripts/setup_gpu_env.sh`, share data from the head node, then run in parallel on the A100:
-   E0 with SigLIP2-so400m, E1 with Qwen3-VL-Embedding-2B and 8B (profile VRAM/throughput, then raise batch size).
-3. E3 reranker on the best first stage (2B, then 8B as an upper bound).
-4. Index the Charades-FIG train split (needed to fit routing/calibration without touching test).
-5. E4 grounding (VideoMind-2B), then E5 adaptive policy and E6 calibrated abstention.
+1. (done) E0 on CPU, train-split index, 2 fps ablation, first-stage calibration, tuned first-stage scoring.
+2. GPU node up (still not visible as of the timestamp above): run `scripts/setup_gpu_env.sh` and
+   `scripts/bootstrap_data.sh`, then run in parallel on the A100: E0 with SigLIP2-so400m, E1 with
+   Qwen3-VL-Embedding-2B and 8B (profile VRAM/throughput at batch 1, then raise batch size).
+3. E3 reranker on the best first stage (2B, then 8B as an upper bound), using the tuned multi-scale candidates.
+4. E6 calibrated stopping fitted on the reranked output (train split), frozen on test.
+5. E4 grounding (VideoMind-2B), then E5 adaptive policy, E2 captions + rank fusion, E7.
 
 ## Open items
 
-- Git: no author identity set and no remote; nothing committed or pushed.
+- GPU node: not reachable on 10.20.0.0/24 yet; everything so far ran on the CPU head node.
+- Backup: only the git repo (private GitHub) is outside the cluster; indexes and run dirs are not.
 - Charades licence is non-commercial: evaluation only, no redistribution, not for product training.
 - Novelty gate (blueprint section 2) not started.
