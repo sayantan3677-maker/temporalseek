@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-11 03:20 UTC
+Last updated: 2026-12-11 02:50 UTC
 
 ## Where things are
 
@@ -109,8 +109,11 @@ Reading:
   and recall at IoU 0.7 in the top 100 goes 21.9 -> 29.5, which is what the reranker will draw from.
 - r1 at IoU 0.7 does not improve (3.09 vs 3.25): picking the exact boundary is still beyond pooled
   frame vectors. That is the job of the reranker/grounder.
-- Caveat: alpha and three offsets ended on the edge of the search grid (2.0 and -2.0), so the fit is
-  not at its optimum; a wider grid is being run.
+- Wider grid check (`experiments/e0b-firststage-tuned-siglip2-base-p16-224-20261211-024540`, offsets down
+  to -4, alpha up to 8): test VCMR 0.5: 8.41 / 16.08 / 21.99 / 48.25, 0.7: 3.17 / 7.34 / 10.73 / 26.48.
+  Same result within noise, so the first fit was already on the plateau. The wide fit switches off the
+  4, 6, 10 and 16 s windows entirely (keeps 8, 12, 20, 30 s) with alpha = 2.5; that costs top-100 recall
+  at IoU 0.7 (26.5 vs 29.5), so the first fit is the better candidate generator for the reranker.
 
 ### E6 (first piece): confidence calibration on the first stage alone
 

@@ -135,8 +135,8 @@ def main():
     t0 = time.time()
     fit_p = problem(train_store.subset(folds[0]), tq)
     print(f"fit fold: {len(fit_p.queries)} queries, {len(fit_p.widx.emb)} windows ({time.time() - t0:.0f}s)", flush=True)
-    b_grid = np.round(np.arange(-2.0, 2.01, 0.25), 2)
-    a_grid = np.round(np.arange(0.0, 2.01, 0.25), 2)
+    b_grid = np.round(np.arange(-4.0, 2.01, 0.5), 2)
+    a_grid = np.round(np.arange(0.0, 8.01, 0.5), 2)
     b, alpha, best = fit(fit_p, len(lengths), b_grid, a_grid, log=lambda s: print(s, flush=True))
     zero = np.zeros(len(lengths), np.float32)
     res = {"lengths": lengths, "stride_ratio": args.stride_ratio, "b": b.tolist(), "alpha": alpha,
