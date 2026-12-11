@@ -21,8 +21,8 @@ Last updated: 2026-12-11 17:30 UTC
 | M1 baseline | **Done.** E0 (SigLIP2 base and so400m frames) and E1 (Qwen3-VL-Embedding-2B clips) evaluated on the full Charades-FIG test protocol. |
 | M2 reproduction | Not started. |
 | M3 localization | **Done.** E3 fixed-budget reranker (2B and 8B) and E4 grounder (Qwen3-VL-8B-Instruct) evaluated on the full test protocol. |
-| M4 controller | Not started. |
-| M5 calibration | Not started. |
+| M4 controller | First result in: adaptive reranking depth (E5) fitted on train fold 0. No gain over fixed depth yet. |
+| M5 calibration | First result in: calibrated confidence for the reranked answer (E6). Well calibrated on average, risk targets not met. |
 | M6 research | Not started. |
 
 ## What is built
@@ -280,6 +280,58 @@ Reading:
 - The grounder is only modestly better than fixed windows at IoU 0.5 when the video is given (53.7 vs 52.6); its
   advantage is at IoU 0.7.
 
+### E5 / E6: adaptive reranking depth and calibrated confidence (8B embedder + 8B reranker)
+
+Run dir: `experiments/e5e6-policy-emb8b-rerank8b-20261211-172509`, script `scripts/fit_policy.py` (CPU only, works from
+saved scores). Everything is fitted on train fold 0 (1,334 train videos, 3,117 queries, no video shared with test) and
+applied frozen to test. Train fold and test behave alike: first stage 15.43 / 5.68 vs 15.40 / 5.78, reranked
+21.46 / 9.18 vs 21.85 / 8.23.
+
+E5, test r1 at IoU 0.5 at matched reranker calls (policy threshold chosen on train for each call budget):
+
+| Mean calls per query (budget) | Fixed depth | Gate, then depth 20 | Early exit on reranker score (min 3) | Learned stop |
+|---|---|---|---|---|
+| 2 | 17.28 | 16.32 | - | 16.64 |
+| 3 | 18.20 | 16.64 | 18.20 | 17.77 |
+| 5 | 19.68 | 17.42 | 20.05 | 19.76 |
+| 8 | 20.81 | 18.58 | 20.81 | 20.91 |
+| 10 | 21.10 | 18.92 | 21.02 | 21.32 |
+| 15 | 21.37 | 20.83 | 21.48 | 21.59 |
+| 20 | 21.85 | | | |
+
+(Policies land within 0.2 calls of the budget; the fixed-depth column is the depth equal to the budget.)
+
+- **No adaptive policy beats fixed depth.** For early exit and learned stop every paired 95% interval of the difference
+  contains zero (largest gain +0.4 points at 5 calls, interval -0.4 to +1.1).
+- **Gating on first-stage confidence is worse than fixed depth** by 1 to 3 points (intervals exclude zero at budgets
+  3 to 10): skipping the reranker for "confident" queries loses more than spending those calls shallowly on everyone.
+  First-stage confidence is too weak a signal (AUROC about 0.76) to decide who needs the reranker.
+- Why: the gain from reranking is spread thinly over many queries and is front-loaded for all of them (the first 5
+  calls give 66% of the gain), so a uniform shallow depth is already close to the best allocation.
+- For the blueprint hypothesis this is a negative result so far: on this benchmark, with this cascade, query-adaptive
+  depth does not improve the accuracy-compute trade-off over a fixed budget.
+
+E6, confidence that the full-depth answer is correct (logistic calibrator on reranker and first-stage features):
+
+| Target (test) | Base rate | Raw reranker score AUROC | Calibrated AUROC | ECE | Brier | Accuracy of the most confident 20% | 50% |
+|---|---|---|---|---|---|---|---|
+| IoU 0.5 | 21.9% | 0.693 | 0.744 | 0.018 | 0.148 | 46.9% | 33.9% |
+| IoU 0.7 | 8.2% | 0.677 | 0.707 | 0.019 | 0.072 | 19.1% | 12.4% |
+
+Abstention at IoU 0.5 (threshold chosen on held-out train videos, applied to test):
+
+| Target error rate | Coverage on test | Error rate on test |
+|---|---|---|
+| 0.5 | 25.5% | 0.56 |
+| 0.4 | 13.7% | 0.49 |
+| 0.3 | 6.0% | 0.41 |
+| 0.2 | 2.9% | 0.36 |
+
+- Probabilities are well calibrated on average (ECE 0.018), and coverage transfers from train to test almost exactly.
+- The error targets are missed by 6 to 16 points: the system cannot yet answer a useful share of queries at a
+  guaranteed error rate. Even the most confident 20% of answers are right less than half the time.
+- These numbers are for the window answer, before the grounder. The grounded answer needs its own calibrator.
+
 ### E0 on GPU: tuned scoring and calibration for SigLIP2-so400m
 
 Run dirs: `experiments/e0b-firststage-tuned-siglip2-so400m-p14-384-20261211-081428`,
@@ -359,9 +411,8 @@ Reading:
 
 ## Next (in order)
 
-1. (running) Train fold 0 (1,334 train videos, 3,117 queries, disjoint from test): 8B embedder index, first stage, then 8B and 2B reranker scores. Needed to fit E5 and E6; the last job that needs the large GPU.
-2. E6 calibrated stopping fitted on reranked output (train split), frozen on test.
-3. E5 adaptive policy: route queries by first-stage confidence, compare accuracy vs reranker calls against fixed top 20.
+1. (running) Grounder on the top 3 videos, train fold and test; 2B reranker scores on the train fold.
+2. Policy across rerankers (none / 2B / 8B) and a calibrator for the grounded answer.
 4. E4 follow-ups: ground the top 3 videos and pick between them; grounder scores on the train fold for calibration.
 5. E2 captions + rank fusion, E7 event constraints.
 
