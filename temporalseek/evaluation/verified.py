@@ -41,6 +41,25 @@ def load_queries(anno_root: str | Path, name: str, split: str, query_field: str 
     return out
 
 
+def select_fold(queries: list[Query], dataset_cfg: dict) -> list[Query]:
+    """Optional `dataset.fold: {n_videos, seed, index}`: a fixed, video-disjoint sub-corpus of the split.
+
+    Videos are the sorted unique ids, permuted with `seed`; fold `index` takes the next `n_videos` of that
+    permutation. Queries are kept only when their target video is in the fold, so corpus and queries stay
+    consistent. Used to build test-sized corpora from train videos for fitting routing and calibration."""
+    fold = dataset_cfg.get("fold")
+    if not fold:
+        return queries
+    import numpy as np
+    vids = corpus_video_ids(queries)
+    perm = np.random.default_rng(int(fold.get("seed", 0))).permutation(len(vids))
+    n, i = int(fold["n_videos"]), int(fold.get("index", 0))
+    keep = {vids[j] for j in perm[i * n:(i + 1) * n]}
+    if len(keep) < n:
+        raise ValueError(f"fold {i} needs {n} videos, split has only {len(vids)}")
+    return [q for q in queries if q.video_id in keep]
+
+
 def corpus_video_ids(queries: list[Query]) -> list[str]:
     """Sorted unique video ids: the official candidate pool for the split."""
     return sorted({q.video_id for q in queries})

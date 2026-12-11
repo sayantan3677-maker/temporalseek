@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from temporalseek.config import index_dir, load_config  # noqa: E402
 from temporalseek.evaluation.metrics import moment_metrics  # noqa: E402
-from temporalseek.evaluation.verified import load_queries  # noqa: E402
+from temporalseek.evaluation.verified import load_queries, select_fold  # noqa: E402
 from temporalseek.indexing.store import EmbeddingStore  # noqa: E402
 from temporalseek.ingestion.decode import sample_frames  # noqa: E402
 from temporalseek.models import build_encoder  # noqa: E402
@@ -55,7 +55,7 @@ def main():
     ds, sc, rc = cfg["dataset"], cfg["search"], cfg["rerank"]
 
     store = EmbeddingStore.load(index_dir(cfg))
-    queries = load_queries(cfg["paths"]["anno_root"], ds["name"], ds["split"], ds.get("query_field", "fig_desc"))
+    queries = select_fold(load_queries(cfg["paths"]["anno_root"], ds["name"], ds["split"], ds.get("query_field", "fig_desc")), ds)
     if args.max_queries:
         queries = queries[:args.max_queries]
     gts = [(q.video_id, q.start_s, q.end_s) for q in queries]

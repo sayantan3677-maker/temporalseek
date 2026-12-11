@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from temporalseek.config import index_dir, load_config  # noqa: E402
 from temporalseek.evaluation.metrics import KS, moment_metrics, recall_table, top1_miou  # noqa: E402
-from temporalseek.evaluation.verified import load_queries  # noqa: E402
+from temporalseek.evaluation.verified import load_queries, select_fold  # noqa: E402
 from temporalseek.indexing.store import EmbeddingStore  # noqa: E402
 from temporalseek.models import build_encoder  # noqa: E402
 from temporalseek.retrieval.search import WindowIndex  # noqa: E402
@@ -35,7 +35,7 @@ def main():
     idx_dir = index_dir(cfg)
     idx_dir = idx_dir.with_name(idx_dir.name + args.index_suffix)
     store = EmbeddingStore.load(idx_dir)
-    queries = load_queries(cfg["paths"]["anno_root"], ds["name"], ds["split"], ds.get("query_field", "fig_desc"))
+    queries = select_fold(load_queries(cfg["paths"]["anno_root"], ds["name"], ds["split"], ds.get("query_field", "fig_desc")), ds)
     indexed = {r["video_id"] for r in store.videos}
     debug = bool(args.index_suffix)
     if debug:  # debug indexes cover a subset: restrict queries, and never report this as a benchmark number

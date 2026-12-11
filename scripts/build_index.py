@@ -18,7 +18,7 @@ from tqdm import tqdm
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from temporalseek.config import index_dir, load_config, stable_hash  # noqa: E402
-from temporalseek.evaluation.verified import corpus_video_ids, load_queries, resolve_videos  # noqa: E402
+from temporalseek.evaluation.verified import corpus_video_ids, load_queries, resolve_videos, select_fold  # noqa: E402
 from temporalseek.indexing.store import consolidate, shard_path, write_shard  # noqa: E402
 from temporalseek.ingestion.decode import sample_frames  # noqa: E402
 from temporalseek.ingestion.probe import probe, sha256_file  # noqa: E402
@@ -60,7 +60,7 @@ def main():
     ds, ix = cfg["dataset"], cfg["index"]
 
     # The corpus is defined by the split's video ids only; query text is never read here.
-    video_ids = corpus_video_ids(load_queries(cfg["paths"]["anno_root"], ds["name"], ds["split"]))
+    video_ids = corpus_video_ids(select_fold(load_queries(cfg["paths"]["anno_root"], ds["name"], ds["split"]), ds))
     found, missing = resolve_videos(video_ids, cfg["paths"]["video_root"], ds.get("video_pattern", "{id}.mp4"))
     print(f"corpus: {len(video_ids)} videos, {len(found)} found, {len(missing)} missing")
     out = index_dir(cfg)
