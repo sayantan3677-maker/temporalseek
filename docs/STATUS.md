@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-11 04:05 UTC
+Last updated: 2026-12-11 07:15 UTC
 
 ## Where things are
 
@@ -22,7 +22,7 @@ Compute: head node 16 vCPU / 64 GB, no GPU (45.63.16.103, private 10.20.0.3). A1
 | Milestone | State |
 |---|---|
 | M0 environment | CPU head node ready. GPU node pending; `scripts/setup_gpu_env.sh` prepared. No backup outside the cluster yet. |
-| M1 baseline | **Done.** E0 (SigLIP2-base frames) evaluated on the full Charades-FIG test protocol. |
+| M1 baseline | **Done.** E0 (SigLIP2 base and so400m frames) and E1 (Qwen3-VL-Embedding-2B clips) evaluated on the full Charades-FIG test protocol. |
 | M2 reproduction | Not started. |
 | M3 localization | Not started. |
 | M4 controller | Not started. |
@@ -103,6 +103,32 @@ sharing the machine with another training job; peak VRAM 3.5 GB.
 Reading: the larger encoder lifts every metric by roughly half (r1 at IoU 0.5: 6.75 -> 10.11, at 0.7: 3.25 -> 5.03).
 The same patterns hold: 10 s windows are best for rank 1, multi-scale gives the best deep recall at IoU 0.7 (37.9 in
 the top 100). The train-split so400m index, tuned scoring and calibration are running next.
+
+### E1: direct clip embeddings, Qwen3-VL-Embedding-2B (AMD MI300X)
+
+Run dir: `experiments/e1-charades-fig-qwen3vl-emb-2b-20261211-070740`. Each 5/10/20 s window is embedded as an
+ordered-frame clip (1 fps, 448 px frames), 2048-d. Index build about 2,700 s for the last 780 videos (about
+3.5 s/video while sharing the GPU), peak VRAM 12.8 GB at batch 32.
+
+| Variant | VCMR 0.5 r1 / r5 / r10 / r100 | VCMR 0.7 r1 / r5 / r10 / r100 | VR r1 / r5 / r10 / r100 | SVMR 0.5 r1 / 0.7 r1 | Latency p50 |
+|---|---|---|---|---|---|
+| SigLIP2-so400m frames, w10_s5 (best E0) | 10.11 / 21.88 / 28.66 / 54.57 | 5.03 / 10.27 / 13.25 / 24.78 | 19.95 / 39.65 / 49.65 / 82.28 | 49.60 / 21.24 | 17.8 ms |
+| Qwen3-VL-2B, w10_s5 | 14.22 / 31.72 / 39.03 / 64.62 | 5.86 / 14.87 / 18.01 / 29.01 | 26.26 / 49.44 / 59.81 / 89.30 | 51.02 / 20.65 | 30.8 ms |
+| Qwen3-VL-2B, w5_s2.5 | 10.91 / 23.25 / 29.22 / 52.90 | 3.82 / 10.03 / 12.77 / 24.62 | 29.17 / 51.88 / 62.15 / 90.89 | 39.68 / 14.76 | 37.6 ms |
+| Qwen3-VL-2B, w20_s10 | 5.08 / 10.03 / 12.26 / 18.20 | 0.78 / 1.88 / 2.45 / 3.76 | 23.09 / 44.89 / 55.89 / 87.02 | 16.13 / 3.09 | 31.2 ms |
+| Qwen3-VL-2B, ms_5_10_20 | 12.80 / 29.17 / 36.88 / 66.96 | 4.65 / 15.83 / 22.61 / 45.75 | 29.44 / 52.88 / 62.85 / 90.91 | 43.74 / 16.67 | 42.0 ms |
+
+Reading:
+- Clip embeddings beat the best frame baseline clearly on retrieval: r1 at IoU 0.5 goes 10.11 -> 14.22 and video
+  r1 goes 19.95 -> 26.26. This is 5x the best trained baseline in the VERIFIED paper (2.61).
+- The gain is in finding the right video, not in localising inside it: with the video given (SVMR) the two models
+  are level (51.0 vs 49.6 at IoU 0.5, 20.7 vs 21.2 at 0.7). Boundary precision is still limited by fixed windows.
+- Multi-scale again trades rank 1 for depth: 45.8% of queries have a correct IoU-0.7 moment in the top 100.
+  That pool is what the E3 reranker works on (running next).
+
+Incident: at 04:21 UTC the MI300X hung with three processes on it (two TemporalSeek jobs and the unrelated training
+job that shares the machine); all three froze for about two hours until the TemporalSeek jobs were stopped. GPU jobs
+now run one at a time under a watchdog (`/root/logs/watchdog.sh`) that kills a TemporalSeek job whose log stalls for 5 minutes.
 
 ### E0b: first-stage scoring tuned on train videos (no model training)
 
