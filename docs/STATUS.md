@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-11 11:00 UTC
+Last updated: 2026-12-11 13:25 UTC
 
 ## Where things are
 
@@ -17,10 +17,10 @@ Last updated: 2026-12-11 11:00 UTC
 
 | Milestone | State |
 |---|---|
-| M0 environment | CPU head node ready. GPU node pending; `scripts/setup_gpu_env.sh` prepared. No backup outside the cluster yet. |
+| M0 environment | **Done** on the AMD MI300X machine (ROCm). A second, smaller GPU server (2 x 16 GB A16) is planned for the stages that do not need the 8B models. |
 | M1 baseline | **Done.** E0 (SigLIP2 base and so400m frames) and E1 (Qwen3-VL-Embedding-2B clips) evaluated on the full Charades-FIG test protocol. |
 | M2 reproduction | Not started. |
-| M3 localization | Started: E3 fixed-budget reranker done with the 2B model; grounder (E4) not started. |
+| M3 localization | Started: E3 fixed-budget reranker done with the 2B and 8B models; grounder (E4) not started. |
 | M4 controller | Not started. |
 | M5 calibration | Not started. |
 | M6 research | Not started. |
@@ -181,6 +181,38 @@ The curve is flat from about 10 calls: 10 calls give 98% of the top-20 result at
 than 15 does not help rank 1. More depth alone will not raise r1; a stronger reranker or better boundaries will.
 This curve is the non-adaptive reference the E5 policy has to beat.
 
+### E3 upper bound: Qwen3-VL-Reranker-8B on the 8B embedder's top 20 (AMD MI300X)
+
+Run dir: `experiments/e1-charades-fig-qwen3vl-emb-8b-20261211-131024`. First stage = Qwen3-VL-Embedding-8B,
+multi-scale 5/10/20 s windows; same reranking protocol as the 2B run (top 20, 2 fps clips, up to 16 frames).
+
+| Stage (test, 3,720 queries) | VCMR 0.5 r1 / r5 / r10 / r100 | VCMR 0.7 r1 / r5 / r10 / r100 | r1 95% CI at 0.5 | r1 95% CI at 0.7 |
+|---|---|---|---|---|
+| 8B first stage, 10 s windows (best single-stage r1) | 17.34 / 37.07 / 45.67 / 68.52 | 7.77 / 16.51 / 20.27 / 30.08 | | |
+| 8B first stage, multi-scale (reranker input) | 15.40 / 35.35 / 44.97 / 74.97 | 5.78 / 19.73 / 27.88 / 52.15 | 14.3 - 16.6 | 5.1 - 6.6 |
+| + 8B reranker on top 20 | **21.85** / 43.87 / 51.75 / 74.97 | **8.23** / 26.37 / 32.74 / 52.15 | 20.6 - 23.2 | 7.4 - 9.1 |
+| (reference) 2B embedder + 2B reranker | 17.39 / 36.21 / 42.72 / 66.96 | 6.75 / 21.10 / 26.61 / 45.75 | 16.2 - 18.6 | 6.0 - 7.5 |
+
+Cost: 20 reranker calls per query, 2.13 s GPU time per query (p50 1.61, p95 3.62), peak VRAM 17.7 GB. The mean is
+inflated because another job shared the GPU for the first half of the run; alone it ran at about 1.6 s per query,
+against 1.27 s for the 2B reranker (measured while sharing).
+
+Depth curve (offline; depth k = rescore only the first k first-stage moments):
+
+| Reranker calls per query | 0 | 2 | 3 | 5 | 8 | 10 | 15 | 20 |
+|---|---|---|---|---|---|---|---|---|
+| VCMR 0.5 r1 | 15.40 | 17.28 | 18.20 | 19.68 | 20.81 | 21.10 | 21.37 | 21.85 |
+| VCMR 0.7 r1 | 5.78 | 6.61 | 7.04 | 7.66 | 7.98 | 8.39 | 8.39 | 8.23 |
+
+Reading:
+- Best result so far: 21.85 / 8.23, which is 8.4x SQuiDNet at IoU 0.5 and 8.8x at IoU 0.7, with no training.
+- The 8B pair beats the 2B pair by 4.5 points at IoU 0.5 with non-overlapping intervals; at IoU 0.7 the gain is
+  1.5 points and the intervals touch (7.4 - 9.1 vs 6.0 - 7.5).
+- At IoU 0.7 the reranker only just beats the plain 10 s first stage (8.23 vs 7.77). Strict localisation is limited
+  by window boundaries, not by ranking: a grounder (E4) is where the IoU 0.7 gain has to come from.
+- The curve is still rising at 20 calls for IoU 0.5 (unlike the 2B curve, flat from 10), but flat from 10 at IoU 0.7.
+  10 calls give 97% of the top-20 result at IoU 0.5.
+
 ### E0 on GPU: tuned scoring and calibration for SigLIP2-so400m
 
 Run dirs: `experiments/e0b-firststage-tuned-siglip2-so400m-p14-384-20261211-081428`,
@@ -260,8 +292,8 @@ Reading:
 
 ## Next (in order)
 
-1. (running) Qwen3-VL-Embedding-8B index + eval, then Qwen3-VL-Reranker-8B on its top 20 (upper bound).
-2. Reranker depth ablation (top 10 / 20 / 50) and train-split reranker scores, needed to fit E5 and E6.
+1. (running) Mixed cascade: 8B embedder first stage + 2B reranker, to see whether the cheap reranker is enough.
+2. Train-fold first stage (8B embedder) and reranker scores on train queries, needed to fit E5 and E6. This is the last job that needs the large GPU.
 3. E6 calibrated stopping fitted on reranked output (train split), frozen on test.
 4. E5 adaptive policy: route queries by first-stage confidence, compare accuracy vs reranker calls against fixed top 20.
 5. E4 grounding (VideoMind-2B), E2 captions + rank fusion, E7 event constraints.
