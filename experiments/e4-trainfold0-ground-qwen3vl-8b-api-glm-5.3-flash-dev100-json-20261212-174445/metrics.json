@@ -1,0 +1,38 @@
+{
+  "run_name": "e4-trainfold0-ground-qwen3vl-8b-api-glm-5.3-flash-dev100-json",
+  "grounder": {
+    "hosted_model": "glm-5.3-flash"
+  },
+  "fps": 2.0,
+  "max_side": 448,
+  "n_queries": 100,
+  "debug_subset": true,
+  "split": "train",
+  "fold": {
+    "n_videos": 1334,
+    "seed": 0,
+    "index": 0
+  },
+  "calls_per_query": 1.0,
+  "prompt_tokens_per_call": 10289.93,
+  "wall_s_per_query": 0.6572977495193482,
+  "api": {
+    "paid_calls": 100,
+    "cache_hits": 0,
+    "usd": 0.1038
+  },
+  "unparseable_frac": 1.0,
+  "SVMR_grounder": {
+    "r1@0.5": 0.0,
+    "r1@0.7": 0.0,
+    "mIoU": 0.0,
+    "r1@0.5_ci95": [
+      0.0,
+      0.0
+    ],
+    "r1@0.7_ci95": [
+      0.0,
+      0.0
+    ]
+  }
+}

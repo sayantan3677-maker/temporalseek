@@ -1,0 +1,38 @@
+{
+  "run_name": "e4-trainfold0-ground-qwen3vl-8b-api-qwen4-35b-a3b-dev400",
+  "grounder": {
+    "hosted_model": "qwen4-35b-a3b"
+  },
+  "fps": 2.0,
+  "max_side": 448,
+  "n_queries": 400,
+  "debug_subset": true,
+  "split": "train",
+  "fold": {
+    "n_videos": 1334,
+    "seed": 0,
+    "index": 0
+  },
+  "calls_per_query": 1.0,
+  "prompt_tokens_per_call": 8065.6675,
+  "wall_s_per_query": 0.5862022799253463,
+  "api": {
+    "paid_calls": 400,
+    "cache_hits": 0,
+    "usd": 0.1902
+  },
+  "unparseable_frac": 0.04,
+  "SVMR_grounder": {
+    "r1@0.5": 40.25,
+    "r1@0.7": 16.25,
+    "mIoU": 40.87954403208205,
+    "r1@0.5_ci95": [
+      35.75,
+      44.75
+    ],
+    "r1@0.7_ci95": [
+      12.75,
+      19.75
+    ]
+  }
+}

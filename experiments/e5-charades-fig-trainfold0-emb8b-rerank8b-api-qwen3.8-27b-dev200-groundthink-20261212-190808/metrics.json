@@ -1,0 +1,38 @@
+{
+  "run_name": "e5-charades-fig-trainfold0-emb8b-rerank8b-api-qwen3.8-27b-dev200-groundthink",
+  "grounder": {
+    "hosted_model": "qwen3.8-27b"
+  },
+  "fps": 2.0,
+  "max_side": 448,
+  "n_queries": 200,
+  "debug_subset": true,
+  "split": "train",
+  "fold": {
+    "n_videos": 1334,
+    "seed": 0,
+    "index": 0
+  },
+  "calls_per_query": 1.0,
+  "prompt_tokens_per_call": 8230.75,
+  "wall_s_per_query": 0.7112309515476227,
+  "api": {
+    "paid_calls": 200,
+    "cache_hits": 0,
+    "usd": 0.3387
+  },
+  "unparseable_frac": 0.005,
+  "SVMR_grounder": {
+    "r1@0.5": 34.0,
+    "r1@0.7": 15.0,
+    "mIoU": 38.55619258093198,
+    "r1@0.5_ci95": [
+      27.500000000000004,
+      40.5
+    ],
+    "r1@0.7_ci95": [
+      10.0,
+      20.0
+    ]
+  }
+}
