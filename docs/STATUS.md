@@ -1,22 +1,22 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-11 17:50 UTC
+Last updated: 2026-12-13 09:45 UTC
 
 ## Where things are
 
-- **No machine is running.** All runs were stopped on 2026-12-11 17:43 UTC because the AMD MI300X machine was being
-  deleted. Nothing is in progress.
+- **Running on a Vultr CPU server (8 vCPU, 64 GB, no GPU).** The stages after retrieval now call a hosted model
+  (Vultr Serverless Inference, `qwen3.8-27b`) instead of a local GPU model. First-stage indexes and 8B reranker scores
+  are the ones saved on 2026-12-11; no new visual embeddings can be made without a GPU.
 - Repo: private GitHub `sayantan3677-maker/temporalseek` (branch `main`): all code, configs, metrics and this file.
-- Artifacts that are not in git are attached to the private release `artifacts-2026-12-11` on the same repo:
-  `predictions.tar.gz` (saved scores of every run, needed to refit E5/E6 on CPU), `logs-and-ops.tar.gz` (run logs,
-  queue and watchdog scripts, the earlier Vultr logs) and one `index-<name>.tar` per embedding index (8 indexes, 2.8 GB).
-- To resume on a new machine: clone the repo, create the env (`torch` for the machine's GPU, `transformers` 5.27,
-  `accelerate av faiss-cpu scikit-learn scipy qwen-vl-utils`), download the release assets
-  (`gh release download artifacts-2026-12-11`), untar indexes into the configured `index_root` and predictions into the
-  repo root, re-download Charades_v1_480 into `video_root`. Models download from Hugging Face at the pinned revisions.
-- Interrupted, to be rerun: grounder on the top 3 videos (train fold and test; about 10% done, no partial output kept)
-  and the 2B reranker on the train fold (9% done).
+- Artifacts not in git are attached to the private release `artifacts-2026-12-11` (saved scores, logs, 8 indexes).
+  The hosted-model outputs of 2026-12-12/13 (API response cache, per-run predictions) are on the server only until the
+  next release upload.
+- Hosted-model spend so far: about 65 USD (provider usage endpoint is the source of truth; the local ledger
+  `/root/logs/api_usage.jsonl` misses requests that timed out). Cap agreed with the owner: 300 USD.
+- Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-cpu` (Python 3.12, CPU torch), videos
+  `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, indexes `/root/indexes`, frame cache
+  `/root/cache/frames`, API response cache `/root/cache/api`, saved query embeddings `/root/cache/qemb`.
 
 ## Roadmap state (blueprint section 10)
 
@@ -25,9 +25,9 @@ Last updated: 2026-12-11 17:50 UTC
 | M0 environment | **Done** on the AMD MI300X machine (ROCm). A second, smaller GPU server (2 x 16 GB A16) is planned for the stages that do not need the 8B models. |
 | M1 baseline | **Done.** E0 (SigLIP2 base and so400m frames) and E1 (Qwen3-VL-Embedding-2B clips) evaluated on the full Charades-FIG test protocol. |
 | M2 reproduction | Not started. |
-| M3 localization | **Done.** E3 fixed-budget reranker (2B and 8B) and E4 grounder (Qwen3-VL-8B-Instruct) evaluated on the full test protocol. |
+| M3 localization | **Done.** E3 fixed-budget reranker (2B and 8B) and E4 grounder evaluated on the full test protocol; hosted verification + grounding + boundary margin is the current best (VCMR R@1 31.10 / 20.62). |
 | M4 controller | First result in: adaptive reranking depth (E5) fitted on train fold 0. No gain over fixed depth yet. |
-| M5 calibration | First result in: calibrated confidence for the reranked answer (E6). Well calibrated on average, risk targets not met. |
+| M5 calibration | Calibrated confidence for the final answer of the hosted pipeline (AUROC 0.755, ECE 0.024). Risk targets still missed slightly on test. |
 | M6 research | Not started. |
 
 ## What is built
@@ -51,6 +51,53 @@ Benchmark: Charades-FIG test, 1,334 videos, 3,720 fine-grained queries. Percenta
 | CONQUER | 1.21 | 5.46 | 14.22 | 0.65 | 2.80 | 14.11 | VERIFIED paper, Table 4 (trained) |
 | SQuiDNet | 2.61 | 11.59 | 18.12 | 0.94 | 11.67 | 44.01 | VERIFIED paper, Table 4 (trained) |
 | **E0 SigLIP2-base frames, 10 s windows (ours, zero-shot)** | **6.75** | **22.47** | **48.28** | **3.25** | **15.67** | **42.69** | our run `e0-charades-fig-siglip2-base-20261210-195717` |
+
+### Hosted pipeline (2026-12-13): verification, video choice, reasoning grounder, boundary margin
+
+No training. Everything below is fitted on train fold 0 (3,117 queries, 1,334 videos, disjoint from test) and applied
+frozen to the Charades-FIG test set (3,720 queries). Hosted model: `qwen3.8-27b` via Vultr Serverless Inference, frames
+at 2 fps, max side 448, each frame preceded by its timestamp, JSON-schema output.
+
+Pipeline: 8B embedder top 20 windows -> 8B reranker -> **verify** the top 5 videos (one call per video, P(yes) from
+token log-probabilities, no reasoning) -> **choose** the video with a logistic model over reranker and verification
+features -> **ground** in the chosen video (one call, reasoning effort low) -> widen the span by a fixed **margin**.
+
+| Test, 3,720 queries | top-1 video | VCMR R@1 0.5 | VCMR R@1 0.7 | R@5 0.5 / 0.7 | R@10 0.5 / 0.7 |
+|---|---|---|---|---|---|
+| GPU pipeline 2026-12-11 (8B rerank + local 8B grounder) | 43.84 | 24.22 | 12.28 | 44.19 / 29.49 | 52.37 / 35.94 |
+| Hosted, without margin | 46.18 | 16.91 | 6.80 | 41.45 / 26.67 | 49.68 / 33.79 |
+| **Hosted, margin 2.0 s before / 2.25 s after** | **46.18** | **31.10** (CI 29.7-32.6) | **20.62** (CI 19.4-21.9) | 43.06 / 31.91 | 51.10 / 38.60 |
+
+- Train fold (cross-fitted video choice): VCMR R@1 31.76 / 21.94, so no sign of overfitting to the train fold.
+- SVMR (right video given), test: 69.57 / 47.66, mIoU 61.37 with the margin; 33.66 / 13.58 without. The reasoning
+  grounder marks the core of the action; the annotations are longer. The margin was fitted on the train fold only.
+  RELAY reports the same effect and notes that such a margin fits the annotation convention rather than improving
+  grounding, so both rows are reported.
+- Video choice: top-1 video 43.84 -> 46.18 on test (paired bootstrap CI of the gain +1.5 to +3.1). Candidate AUROC 0.90.
+  P(yes) alone is worse than the reranker order (42.15); it only helps combined with the reranker scores.
+- Author-reported numbers on the same benchmark, not rerun here: RELAY 21.37 / 14.84 with margin (24.46 at 0.5 with
+  verification), VideoSearch-R1 (trained) 13.4 / 8.2, SQuiDNet (trained) 2.61 / 0.94.
+- E6 on the final answer (logistic + isotonic on train fold, frozen): tIoU 0.5 base rate 31.1%, AUROC 0.755, ECE 0.024,
+  Brier 0.177, accuracy at 20% coverage 61.8%, at 50% coverage 46.9%. Risk targets -> test coverage, test risk:
+  0.5 -> 49.4%, 0.53; 0.4 -> 28.4%, 0.42; 0.3 -> 13.3%, 0.34; 0.2 -> 4.7%, 0.26. tIoU 0.7: AUROC 0.741, ECE 0.023.
+- Cost per query on test: 5.1 verification calls + 1.5 grounding calls (the ground-truth-video call is only for SVMR),
+  about 8,000 input tokens per call; about 0.008 USD per query in total.
+- Run dirs: `e1-charades-fig-qwen3vl-emb-8b-verify-qwen3.8-27b-top5-*`, `e5-videochoice-emb8b-rerank8b-verify27b-*`,
+  `e1-charades-fig-qwen3vl-emb-8b-api-qwen3.8-27b-chosen-think-*`, `e4e6-final-emb8b-rerank8b-verify27b-groundthink-*`
+  (train-fold equivalents start with `e5-charades-fig-trainfold0-`).
+
+Development findings on the train fold (small samples, used only to choose the recipe):
+
+- Hosted grounders, 100 queries, right video given, JSON forced: `qwen3.8-27b` 52.0 / 26.0, `qwen4-35b-a3b` 40.0 / 22.0,
+  `mimo-v2.6-pro` 40.0 / 18.0; `glm-5.3-flash` and `minimax-m3.1-flash` returned nothing parseable. Without the JSON
+  schema `qwen3.8-27b` answers in prose (17% unparseable). Sending the video file instead of frames gave unusable answers.
+- Per-video notes + text-only listwise ranking (RELAY's ranking step), 200 queries: no gain over the 8B reranker order
+  (47.5% top-1 video; notes order 42.5-47.5%, RRF fusion 46.5-47.5% across four ranker models). Dropped.
+- Reasoning makes the yes/no verification all-or-nothing (AUROC 0.652 vs 0.706 without), so verification runs without
+  reasoning and grounding with it.
+- Hubness correction with a query bank (RELAY): at most +0.7 top-1 video on the train fold for the 8B embedder. Dropped.
+- Video-level search on the saved index (queries embedded on CPU): the right video is in the top 20 videos for 78.3% of
+  test queries, against 64.3% in the 5 videos verified now. Screening test in progress.
 
 ### E0 detail: window-length ablation (SigLIP2-base, 1 fps, mean-pooled frame vectors)
 
@@ -416,10 +463,11 @@ Reading:
 
 ## Next (in order)
 
-1. (interrupted, rerun) Grounder on the top 3 videos, train fold and test; 2B reranker scores on the train fold.
-2. Policy across rerankers (none / 2B / 8B) and a calibrator for the grounded answer.
-4. E4 follow-ups: ground the top 3 videos and pick between them; grounder scores on the train fold for calibration.
-5. E2 captions + rank fusion, E7 event constraints.
+1. Deeper candidates: screen the top 20 videos with cheaper verification calls (1 fps) and see whether the chooser can use them.
+2. Policy and cost accounting for the hosted pipeline (E5): how many verification calls are needed, and when to stop.
+3. E2 captions / notes as a text retrieval channel with rank fusion; E7 event constraints on hard queries.
+4. A second dataset (transfer of the frozen recipe) needs first-stage embeddings, hence a GPU for a few hours.
+5. If retrieval stays the limit: fine-tune the embedder or reranker on the training split (GPU).
 
 ## Open items
 

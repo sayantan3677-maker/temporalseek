@@ -1,0 +1,60 @@
+"""Video-level candidate lists from stored window embeddings and saved query embeddings (CPU only).
+
+Usage: python scripts/make_video_candidates.py <config.yaml> --qemb <npz> [--top-videos 20] [--windows-per-video 3]
+Video score = best window similarity. Writes experiments/<run>-videocands-<ts>/predictions-videocands.jsonl
+in the usual format (pred = [video, start, end, score], videos in score order, best windows of each video first).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from temporalseek.config import index_dir, load_config  # noqa: E402
+from temporalseek.evaluation.verified import load_queries, select_fold  # noqa: E402
+from temporalseek.indexing.store import EmbeddingStore  # noqa: E402
+from temporalseek.retrieval.search import WindowIndex  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("config")
+    ap.add_argument("--qemb", required=True)
+    ap.add_argument("--top-videos", type=int, default=20)
+    ap.add_argument("--windows-per-video", type=int, default=3)
+    args = ap.parse_args()
+    cfg = load_config(args.config)
+    ds = cfg["dataset"]
+    queries = select_fold(load_queries(cfg["paths"]["anno_root"], ds["name"], ds["split"], ds.get("query_field", "fig_desc")), ds)
+    z = np.load(args.qemb)
+    assert [str(x) for x in z["qids"]] == [q.qid for q in queries], "query embeddings do not match the config's queries"
+    Q = z["emb"]
+    wi = WindowIndex.from_clips(EmbeddingStore.load(index_dir(cfg)))
+    S = wi.video_scores(Q)
+    order = np.argsort(-S, axis=1)[:, :args.top_videos]
+    run = Path(cfg["paths"]["experiments_root"]) / f'{cfg["run_name"]}-videocands-{time.strftime("%Y%m%d-%H%M%S")}'
+    run.mkdir(parents=True)
+    hits = {k: 0 for k in (1, 3, 5, 10, 20)}
+    with open(run / "predictions-videocands.jsonl", "w") as f:
+        for qi, q in enumerate(queries):
+            pred = []
+            for v in order[qi]:
+                vid = wi.video_ids[v]
+                pred += [[m.video_id, m.start_s, m.end_s, round(m.score, 5)] for m in wi.search_in_video(Q[qi], vid, args.windows_per_video)]
+            vids = [wi.video_ids[v] for v in order[qi]]
+            for k in hits:
+                hits[k] += q.video_id in vids[:k]
+            f.write(json.dumps({"qid": q.qid, "video_id": q.video_id, "gt": [q.start_s, q.end_s], "pred": pred}) + "\n")
+    res = {"n_queries": len(queries), "top_videos": args.top_videos, "video_recall": {f"r{k}": 100 * h / len(queries) for k, h in hits.items()}}
+    (run / "metrics.json").write_text(json.dumps(res, indent=2))
+    print(res, "\nwrote", run)
+
+
+if __name__ == "__main__":
+    main()
