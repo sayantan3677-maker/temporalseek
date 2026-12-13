@@ -101,6 +101,8 @@ def main():
     run = Path(args.experiments_root) / f'e5-videochoice-{args.name}-{time.strftime("%Y%m%d-%H%M%S")}'
     run.mkdir(parents=True)
     (run / "metrics.json").write_text(json.dumps(res, indent=2))
+    import joblib
+    joblib.dump({"model": model, "features": FEATS, "top": args.top}, run / "chooser.joblib")
     write(run / "predictions-chosen-train.jsonl", tr, P_tr); write(run / "predictions-chosen-test.jsonl", te, P_te)
     for k in ("train_crossfit", "test_frozen", "ablation_test_p_yes_only"):
         print(k, json.dumps({a: (round(b, 2) if isinstance(b, float) else b) for a, b in res[k].items()}))

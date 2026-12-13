@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-13 09:45 UTC
+Last updated: 2026-12-13 12:30 UTC
 
 ## Where things are
 
@@ -12,7 +12,7 @@ Last updated: 2026-12-13 09:45 UTC
 - Artifacts not in git are attached to the private release `artifacts-2026-12-11` (saved scores, logs, 8 indexes).
   The hosted-model outputs of 2026-12-12/13 (API response cache, per-run predictions) are on the server only until the
   next release upload.
-- Hosted-model spend so far: about 65 USD (provider usage endpoint is the source of truth; the local ledger
+- Hosted-model spend so far: about 75 USD (provider usage endpoint is the source of truth; the local ledger
   `/root/logs/api_usage.jsonl` misses requests that timed out). Cap agreed with the owner: 300 USD.
 - Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-cpu` (Python 3.12, CPU torch), videos
   `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, indexes `/root/indexes`, frame cache
@@ -26,7 +26,7 @@ Last updated: 2026-12-13 09:45 UTC
 | M1 baseline | **Done.** E0 (SigLIP2 base and so400m frames) and E1 (Qwen3-VL-Embedding-2B clips) evaluated on the full Charades-FIG test protocol. |
 | M2 reproduction | Not started. |
 | M3 localization | **Done.** E3 fixed-budget reranker (2B and 8B) and E4 grounder evaluated on the full test protocol; hosted verification + grounding + boundary margin is the current best (VCMR R@1 31.10 / 20.62). |
-| M4 controller | First result in: adaptive reranking depth (E5) fitted on train fold 0. No gain over fixed depth yet. |
+| M4 controller | Adaptive vs fixed compared for reranking depth (GPU) and verification calls (hosted). No gain beyond noise in either. |
 | M5 calibration | Calibrated confidence for the final answer of the hosted pipeline (AUROC 0.755, ECE 0.024). Risk targets still missed slightly on test. |
 | M6 research | Not started. |
 
@@ -66,7 +66,8 @@ features -> **ground** in the chosen video (one call, reasoning effort low) -> w
 |---|---|---|---|---|---|
 | GPU pipeline 2026-12-11 (8B rerank + local 8B grounder) | 43.84 | 24.22 | 12.28 | 44.19 / 29.49 | 52.37 / 35.94 |
 | Hosted, without margin | 46.18 | 16.91 | 6.80 | 41.45 / 26.67 | 49.68 / 33.79 |
-| **Hosted, margin 2.0 s before / 2.25 s after** | **46.18** | **31.10** (CI 29.7-32.6) | **20.62** (CI 19.4-21.9) | 43.06 / 31.91 | 51.10 / 38.60 |
+| Hosted, margin 2.0 s before / 2.25 s after, single grounded span | 46.18 | 31.10 (CI 29.7-32.6) | 20.62 (CI 19.4-21.9) | 43.06 / 31.91 | 51.10 / 38.60 |
+| **Hosted, margin, grounded spans for all 5 candidates** | **46.18** | **31.10** (CI 29.7-32.5) | **20.59** (CI 19.3-21.8) | **48.49 / 32.88** | **54.81 / 41.42** |
 
 - Train fold (cross-fitted video choice): VCMR R@1 31.76 / 21.94, so no sign of overfitting to the train fold.
 - SVMR (right video given), test: 69.57 / 47.66, mIoU 61.37 with the margin; 33.66 / 13.58 without. The reasoning
@@ -98,6 +99,57 @@ Development findings on the train fold (small samples, used only to choose the r
 - Hubness correction with a query bank (RELAY): at most +0.7 top-1 video on the train fold for the 8B embedder. Dropped.
 - Video-level search on the saved index (queries embedded on CPU): the right video is in the top 20 videos for 78.3% of
   test queries, against 64.3% in the 5 videos verified now. Screening test in progress.
+
+### Hosted pipeline follow-ups (2026-12-13)
+
+**Ranked list.** The verification calls already return a span for each of the 5 candidate videos. Adding those spans
+(margin 1.5 s, recipe chosen on the train fold by R@5) to the list lifts test R@5 from 43.06 / 31.91 to 48.49 / 32.88
+and R@10 from 51.10 / 38.60 to 54.81 / 41.42 at no extra cost (`e4e6-final-...-multispan-*`).
+
+**E5, call budget for verification (CPU analysis of saved outputs, `e5-hosted-policy-*`).** Spans are the verification
+call's own (margin 2.0 s), so every row costs exactly its verification calls.
+
+| Test | calls / query | top-1 video | VCMR R@1 0.5 / 0.7 |
+|---|---|---|---|
+| fixed, verify 1 video | 1 | 44.54 | 27.77 / 14.33 |
+| fixed, verify 2 | 2 | 45.73 | 28.55 / 14.73 |
+| fixed, verify 3 | 3 | 45.91 | 28.60 / 14.62 |
+| fixed, verify 5 | 5 | 46.18 | 28.74 / 14.78 |
+| adaptive: stop at first P(yes) >= 0.7 | 1.47 | 45.27 | 28.28 / 14.49 |
+| adaptive: stop at first P(yes) >= 0.8 | 1.74 | 45.81 | 28.63 / 14.65 |
+
+Early stopping reaches the 5-call accuracy with 1.74 calls, but a fixed budget interpolated to the same number of
+calls gives 28.35, so the adaptive gain is +0.3 and inside the CI (27.2-30.0). Same conclusion as the GPU cascade:
+no measurable benefit from the adaptive policy over a fixed budget.
+
+**E6, constructed no-match test (`e6-nomatch-*`).** Negative = same query with its ground-truth video removed from the
+candidates (not human-validated). Test: AUROC present vs absent 0.667, AUPRC 0.665; correctly answerable vs absent
+0.803. Thresholds from the train fold: target false-accept 5% -> test 5.7% (accepts 36.1% of answerable queries),
+10% -> 13.1% (54.5%), 20% -> 23.7% (70.0%).
+
+**E2, notes as a text retrieval channel (`*-e2-notes-retrieval-*`).** One hosted call per video writes structured
+notes from frames only (2,668 videos, about 3.3 USD); events are embedded with `qwen3-embedding-4b` and fused with the
+visual video ranking by weighted RRF (weight 0.5, k 10, fitted on the train fold).
+
+| Test, video recall | r1 | r5 | r10 | r20 | r50 |
+|---|---|---|---|---|---|
+| visual (8B embedder, best window) | 34.76 | 60.16 | 69.76 | 78.33 | 88.95 |
+| notes text only | 17.53 | 36.53 | 46.75 | 57.37 | 72.28 |
+| fused | 32.31 | 61.40 | 71.61 | 80.03 | 89.65 |
+
+Helps recall at depth 5-20 by 1.2-1.9 points, costs 2.5 at rank 1. Useful only for candidate generation.
+
+**Deeper candidates / no reranker (dev, 300 train-fold queries, cross-validated).** Verification at 1 fps on the top 20
+first-stage videos: without any reranker, top-1 video goes 34.7 -> 43.3 (top 10 screened), against 46.3 for the 8B
+reranker; with the reranker plus 20 screened videos 47.0 (top-3 63.3). The hosted model can nearly replace the GPU
+reranker, but deeper candidates do not raise rank 1. A full no-GPU run (top 10, 1 fps) is in progress.
+
+**E7, event checks (dev, 400 train-fold queries, `*-e7-checks-*`).** A planner call splits the query into 4.8 atomic
+statements on average; one call per candidate video answers each with a probability. As extra evidence for the video
+chooser: 47.25 top-1 with the checks against 47.5 without (reranker alone 45.5); AUROC of the mean check score 0.686
+against 0.714 for the single yes/no verification. No gain, so no full run. Hard-negative subsets were not built.
+
+**Novelty check:** `docs/NOVELTY.md`.
 
 ### E0 detail: window-length ablation (SigLIP2-base, 1 fps, mean-pooled frame vectors)
 
@@ -463,11 +515,10 @@ Reading:
 
 ## Next (in order)
 
-1. Deeper candidates: screen the top 20 videos with cheaper verification calls (1 fps) and see whether the chooser can use them.
-2. Policy and cost accounting for the hosted pipeline (E5): how many verification calls are needed, and when to stop.
-3. E2 captions / notes as a text retrieval channel with rank fusion; E7 event constraints on hard queries.
-4. A second dataset (transfer of the frozen recipe) needs first-stage embeddings, hence a GPU for a few hours.
-5. If retrieval stays the limit: fine-tune the embedder or reranker on the training split (GPU).
+1. Finish the full no-GPU run (hosted screening instead of the reranker), then test the search API end to end.
+2. Upload the hosted-run predictions and the API response cache index to a release (backup).
+3. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns.
+4. If retrieval stays the limit (top-1 video 46%): fine-tune the embedder or reranker on the training split.
 
 ## Open items
 

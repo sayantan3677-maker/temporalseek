@@ -1,0 +1,13 @@
+{
+  "run_name": "e5-charades-fig-trainfold0-emb8b-rerank8b-e7-checks-qwen3.8-27b-dev400",
+  "n_queries": 400,
+  "debug_subset": true,
+  "top_videos": 5,
+  "mean_checks": 4.785,
+  "calls": 2296,
+  "api": {
+    "paid_calls": 2296,
+    "cache_hits": 0,
+    "usd": 2.2195
+  }
+}

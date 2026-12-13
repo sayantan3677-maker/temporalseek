@@ -44,6 +44,7 @@ def main():
     cfg = load_config(args.config); ds = cfg["dataset"]
     queries = select_fold(load_queries(cfg["paths"]["anno_root"], ds["name"], ds["split"], ds.get("query_field", "fig_desc")), ds)
     z = np.load(args.qemb); assert [str(x) for x in z["qids"]] == [q.qid for q in queries]
+    QV = z["emb"]  # read once: indexing the npz re-reads the whole array from disk
     wi = WindowIndex.from_clips(EmbeddingStore.load(index_dir(cfg)))
     vids = wi.video_ids
     ensure_frames(cfg["paths"]["video_root"], vids, 2.0, 448, CACHE)
@@ -71,7 +72,7 @@ def main():
     S_text = np.full((len(queries), len(vids)), -1.0, np.float32)
     order = np.argsort(doc_vid, kind="stable"); dv = doc_vid[order]; starts = np.searchsorted(dv, np.unique(dv))
     S_text[:, np.unique(dv)] = np.maximum.reduceat(S_text_doc[:, order], starts, axis=1)
-    S_vis = wi.video_scores(z["emb"])
+    S_vis = wi.video_scores(QV)
     y = np.array([wi.vid_to_idx[q.video_id] for q in queries])
 
     def ranks(S):
@@ -109,7 +110,7 @@ def main():
         for qi, q in enumerate(queries):
             pred = []
             for v in top[qi]:
-                pred += [[m.video_id, m.start_s, m.end_s, round(m.score, 5)] for m in wi.search_in_video(z["emb"][qi], vids[v], args.windows_per_video)]
+                pred += [[m.video_id, m.start_s, m.end_s, round(m.score, 5)] for m in wi.search_in_video(QV[qi], vids[v], args.windows_per_video)]
             f.write(json.dumps({"qid": q.qid, "video_id": q.video_id, "gt": [q.start_s, q.end_s], "pred": pred,
                                 "text_rank": [int(Rt[qi, v]) for v in top[qi]], "visual_rank": [int(Rv[qi, v]) for v in top[qi]]}) + "\n")
     print("wrote", run)

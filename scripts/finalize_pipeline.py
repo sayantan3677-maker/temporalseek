@@ -27,16 +27,19 @@ from temporalseek.evaluation.metrics import bootstrap_ci, moment_metrics  # noqa
 from temporalseek.retrieval.search import Moment, tiou  # noqa: E402
 
 
-def load(chosen, ground, index):
+def load(chosen, ground, index, verify=None):
     dur = {r["video_id"]: r["duration_s"] for r in map(json.loads, open(Path(index) / "videos.jsonl"))}
     G = {r["qid"]: r for r in map(json.loads, open(ground))}
+    V = {r["qid"]: r for r in map(json.loads, open(verify))} if verify else {}
     out = []
     for c in map(json.loads, open(chosen)):
         g = G[c["qid"]]
         top = c["pred"][0][0]
         out.append({"qid": c["qid"], "gt_video": c["video_id"], "gt": c["gt"], "pred": c["pred"], "top": top, "p_video": c["p_video"],
                     "cand_p": c["cand_p"], "span_top": (g["spans"].get(top) or {}).get("span"),
-                    "span_gt": (g["spans"].get(c["video_id"]) or {}).get("span"), "dur_top": dur[top], "dur_gt": dur[c["video_id"]]})
+                    "span_gt": (g["spans"].get(c["video_id"]) or {}).get("span"), "dur_top": dur[top], "dur_gt": dur[c["video_id"]],
+                    "order": [c["cand_videos"][i] for i in np.argsort(-np.array(c["cand_p"]), kind="stable")],
+                    "vspan": {v: (x or {}).get("span") for v, x in (V.get(c["qid"], {}).get("spans") or {}).items()}, "dur": dur})
     return out
 
 
@@ -48,12 +51,20 @@ def svmr(Q, ms, me):
     return np.array([tiou(*widen(q["span_gt"], ms, me, q["dur_gt"]), *q["gt"]) if q["span_gt"] else 0.0 for q in Q])
 
 
-def final_preds(Q, ms, me):
+def final_preds(Q, ms, me, mv=None, alt_top=False):
+    """mv: margin for verification-call spans of the other candidate videos (None = do not use them)."""
     out = []
     for q in Q:
         p = [Moment(*m) for m in q["pred"]]
         s = widen(q["span_top"], ms, me, q["dur_top"])
-        out.append(([Moment(q["top"], s[0], s[1], p[0].score + 1.0)] if s else []) + p)
+        head = [Moment(q["top"], s[0], s[1], p[0].score + 2.0)] if s else []
+        if mv is not None:
+            vids = q["order"] if alt_top else q["order"][1:]
+            for v in vids:
+                sv = widen(q["vspan"].get(v), mv, mv, q["dur"][v])
+                if sv and not (v == q["top"] and s and tiou(*sv, *s) >= 0.7):
+                    head.append(Moment(v, sv[0], sv[1], p[0].score + 1.0))
+        out.append(head + p)
     return out
 
 
@@ -91,10 +102,12 @@ def main():
     ap = argparse.ArgumentParser()
     for a in ("name", "train-chosen", "train-ground", "test-chosen", "test-ground", "train-index", "test-index"):
         ap.add_argument(f"--{a}", required=True)
+    ap.add_argument("--train-verify", default=None)
+    ap.add_argument("--test-verify", default=None)
     ap.add_argument("--experiments-root", default="experiments")
     args = ap.parse_args()
-    tr = load(args.train_chosen, args.train_ground, args.train_index)
-    te = load(args.test_chosen, args.test_ground, args.test_index)
+    tr = load(args.train_chosen, args.train_ground, args.train_index, args.train_verify)
+    te = load(args.test_chosen, args.test_ground, args.test_index, args.test_verify)
 
     grid = np.arange(0, 4.01, 0.25)
     best, table = None, {}
@@ -110,9 +123,23 @@ def main():
     res = {"name": args.name, "margin_s": {"before_start": ms, "after_end": me, "fitted_on": "training fold, ground-truth-video spans"},
            "train_symmetric_margin_table_r1@0.5_r1@0.7_mIoU": table, "inputs": vars(args)}
 
-    def block(Q, m0, m1):
+    # list variant (how the other candidates' verification spans are added) chosen on the training fold by R@5
+    variant = {"mv": None, "alt_top": False}
+    if args.train_verify:
+        gtr = [(q["gt_video"], *q["gt"]) for q in tr]
+        best_v = None
+        for mv in (1.0, 1.5, 2.0, 2.5):
+            for alt in (False, True):
+                t, _ = moment_metrics(final_preds(tr, ms, me, mv, alt), gtr)
+                sc = t["0.5"]["r5"] + t["0.7"]["r5"]
+                if best_v is None or sc > best_v[0]:
+                    best_v = (sc, mv, alt)
+        variant = {"mv": best_v[1], "alt_top": best_v[2]}
+    res["list_variant"] = {**variant, "fitted_on": "training fold, R@5"}
+
+    def block(Q, m0, m1, use_variant=True):
         gts = [(q["gt_video"], *q["gt"]) for q in Q]
-        tab, ranks = moment_metrics(final_preds(Q, m0, m1), gts)
+        tab, ranks = moment_metrics(final_preds(Q, m0, m1, **(variant if use_variant else {})), gts)
         i = svmr(Q, m0, m1)
         hit5 = np.array([q["top"] == q["gt_video"] and q["span_top"] is not None and tiou(*widen(q["span_top"], m0, m1, q["dur_top"]), *q["gt"]) >= 0.5 for q in Q])
         hit7 = np.array([q["top"] == q["gt_video"] and q["span_top"] is not None and tiou(*widen(q["span_top"], m0, m1, q["dur_top"]), *q["gt"]) >= 0.7 for q in Q])
@@ -125,7 +152,8 @@ def main():
 
     res["train"], htr5, htr7 = block(tr, ms, me)
     res["test"], hte5, hte7 = block(te, ms, me)
-    res["test_no_margin"], _, _ = block(te, 0.0, 0.0)
+    res["test_no_margin"], _, _ = block(te, 0.0, 0.0, use_variant=False)
+    res["test_single_span"], _, _ = block(te, ms, me, use_variant=False)
 
     # E6: confidence of the final answer, fitted on the training fold (logistic then isotonic), frozen for test.
     Xtr, Xte = feats(tr, ms, me), feats(te, ms, me)
@@ -142,11 +170,12 @@ def main():
     run.mkdir(parents=True)
     (run / "metrics.json").write_text(json.dumps(res, indent=2))
     with open(run / "predictions-final-test.jsonl", "w") as f:
-        for q, p in zip(te, final_preds(te, ms, me)):
+        for q, p in zip(te, final_preds(te, ms, me, **variant)):
             f.write(json.dumps({"qid": q["qid"], "video_id": q["gt_video"], "gt": q["gt"],
                                 "pred": [[m.video_id, m.start_s, m.end_s, round(m.score, 5)] for m in p[:20]]}) + "\n")
     print("margin", ms, me)
-    for k in ("train", "test", "test_no_margin"):
+    print("list variant", variant)
+    for k in ("train", "test", "test_single_span", "test_no_margin"):
         b = res[k]
         print(f'[{k}] VCMR 0.5: ' + " ".join(f"{b['VCMR']['0.5'][f'r{x}']:.2f}" for x in (1, 5, 10)) + " | 0.7: " + " ".join(f"{b['VCMR']['0.7'][f'r{x}']:.2f}" for x in (1, 5, 10))
               + f' | CI r1 {[round(x, 1) for x in b["VCMR_r1@0.5_ci95"]]} {[round(x, 1) for x in b["VCMR_r1@0.7_ci95"]]} | top1 video {b["top1_video_correct"]:.2f}'
