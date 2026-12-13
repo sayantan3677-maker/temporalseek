@@ -1,0 +1,85 @@
+{
+  "name": "nogpu-screen10",
+  "top": 10,
+  "features": [
+    "rank",
+    "rr_max",
+    "rr_gap_to_best",
+    "n_windows",
+    "p_yes",
+    "p_yes_missing",
+    "p_yes_minus_best_other"
+  ],
+  "coef_standardised": {
+    "rank": -0.6068736244695695,
+    "rr_max": 0.12787794405554997,
+    "rr_gap_to_best": -0.6588003491101599,
+    "n_windows": -0.0027291492495876077,
+    "p_yes": -0.26629075704897187,
+    "p_yes_missing": 0.0,
+    "p_yes_minus_best_other": 2.3475623199747457
+  },
+  "train_crossfit": {
+    "n": 1200,
+    "top1_video_search": 35.75,
+    "top1_video_chosen": 43.5,
+    "top1_video_chosen_ci95": [
+      40.75,
+      46.33333333333333
+    ],
+    "diff_ci95": [
+      5.75,
+      9.752083333333326
+    ],
+    "chosen_r2": 54.333333333333336,
+    "chosen_r3": 59.833333333333336,
+    "oracle_in_candidates": 70.0,
+    "auroc_candidate": 0.9108465608465608,
+    "auroc_chosen_is_correct": 0.7841493461725382
+  },
+  "test_frozen": {
+    "n": 3720,
+    "top1_video_search": 34.75806451612903,
+    "top1_video_chosen": 42.553763440860216,
+    "top1_video_chosen_ci95": [
+      40.96706989247312,
+      44.193548387096776
+    ],
+    "diff_ci95": [
+      6.63978494623656,
+      8.897849462365592
+    ],
+    "chosen_r2": 53.87096774193548,
+    "chosen_r3": 59.65053763440861,
+    "oracle_in_candidates": 69.75806451612904,
+    "auroc_candidate": 0.9063982868592113,
+    "auroc_chosen_is_correct": 0.7561920037743088
+  },
+  "ablation_test_p_yes_only": {
+    "n": 3720,
+    "top1_video_search": 34.75806451612903,
+    "top1_video_chosen": 38.81720430107527,
+    "top1_video_chosen_ci95": [
+      37.31182795698925,
+      40.403225806451616
+    ],
+    "diff_ci95": [
+      2.4724462365591386,
+      5.618951612903224
+    ],
+    "chosen_r2": 51.29032258064517,
+    "chosen_r3": 58.11827956989247,
+    "oracle_in_candidates": 69.75806451612904,
+    "auroc_candidate": 0.827044517551369,
+    "auroc_chosen_is_correct": 0.5085236954076988
+  },
+  "inputs": {
+    "name": "nogpu-screen10",
+    "train_rerank": "experiments/e5-charades-fig-trainfold0-emb8b-rerank8b-videocands-20261213-071637/predictions-videocands.jsonl",
+    "train_verify": "experiments/e5-charades-fig-trainfold0-emb8b-rerank8b-verify-qwen3.8-27b-screen10-fps1-q1200-20261213-134106/predictions-grounding.jsonl",
+    "test_rerank": "experiments/e1-charades-fig-qwen3vl-emb-8b-videocands-20261213-071641/predictions-videocands.jsonl",
+    "test_verify": "experiments/e1-charades-fig-qwen3vl-emb-8b-verify-qwen3.8-27b-screen10-fps1-20261213-193233/predictions-grounding.jsonl",
+    "top": 10,
+    "experiments_root": "experiments"
+  }
+}

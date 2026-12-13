@@ -19,7 +19,8 @@ class Qwen3VLEncoder:
                  batch_size: int = 1, dtype: str | None = None, attn_implementation: str | None = None,
                  query_instruction: str | None = "Retrieve the video moment that matches the description.",
                  doc_instruction: str | None = None,
-                 frame_max_pixels: int | None = None, total_pixels: int | None = None):
+                 frame_max_pixels: int | None = None, total_pixels: int | None = None,
+                 granularity: str = "clip"):
         from huggingface_hub import hf_hub_download, snapshot_download
 
         local = snapshot_download(model_id, revision=revision)
@@ -44,6 +45,7 @@ class Qwen3VLEncoder:
         self.embedder.num_frames = None
         self.embedder.max_frames = None
         self.frame_max_pixels = frame_max_pixels
+        self.granularity = granularity  # "frame": one embedding per sampled frame
         self.model_id = model_id
         self.revision = revision or local.rstrip("/\\").replace("\\", "/").split("/")[-1]
         self.batch_size = batch_size

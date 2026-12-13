@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-13 12:30 UTC
+Last updated: 2026-12-13 20:15 UTC
 
 ## Where things are
 
@@ -12,7 +12,7 @@ Last updated: 2026-12-13 12:30 UTC
 - Artifacts not in git are attached to the private release `artifacts-2026-12-11` (saved scores, logs, 8 indexes).
   The hosted-model outputs of 2026-12-12/13 (API response cache, per-run predictions) are on the server only until the
   next release upload.
-- Hosted-model spend so far: about 75 USD (provider usage endpoint is the source of truth; the local ledger
+- Hosted-model spend so far: about 110 USD (provider usage endpoint is the source of truth; the local ledger
   `/root/logs/api_usage.jsonl` misses requests that timed out). Budget cap: 300 USD.
 - Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-cpu` (Python 3.12, CPU torch), videos
   `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, indexes `/root/indexes`, frame cache
@@ -142,12 +142,34 @@ Helps recall at depth 5-20 by 1.2-1.9 points, costs 2.5 at rank 1. Useful only f
 **Deeper candidates / no reranker (dev, 300 train-fold queries, cross-validated).** Verification at 1 fps on the top 20
 first-stage videos: without any reranker, top-1 video goes 34.7 -> 43.3 (top 10 screened), against 46.3 for the 8B
 reranker; with the reranker plus 20 screened videos 47.0 (top-3 63.3). The hosted model can nearly replace the GPU
-reranker, but deeper candidates do not raise rank 1. A full no-GPU run (top 10, 1 fps) is in progress.
+reranker, but deeper candidates do not raise rank 1. Full run below.
 
 **E7, event checks (dev, 400 train-fold queries, `*-e7-checks-*`).** A planner call splits the query into 4.8 atomic
 statements on average; one call per candidate video answers each with a probability. As extra evidence for the video
 chooser: 47.25 top-1 with the checks against 47.5 without (reranker alone 45.5); AUROC of the mean check score 0.686
 against 0.714 for the single yes/no verification. No gain, so no full run. Hard-negative subsets were not built.
+
+**No-GPU pipeline, full test run (`e4e6-final-nogpu-screen10-groundthink-*`).** Same recipe without the visual
+reranker: 8B embedder top 10 videos -> hosted verification of all 10 at 1 fps -> video choice (logistic model over
+first-stage and verification features, fitted on 1,200 train-fold queries) -> reasoning grounding at 2 fps -> margin
+(2.25 s before / 2.5 s after, fitted on the train fold). At query time this needs only a CPU (query embedding, about
+2.6 s) and the hosted model.
+
+| Test, 3,720 queries | top-1 video | VCMR R@1 0.5 | VCMR R@1 0.7 | R@5 0.5 / 0.7 | R@10 0.5 / 0.7 |
+|---|---|---|---|---|---|
+| First stage only (8B embedder, best window) | 34.76 | | | | |
+| With 8B reranker (main hosted pipeline) | 46.18 | 31.10 (CI 29.7-32.5) | 20.59 (CI 19.3-21.8) | 48.49 / 32.88 | 54.81 / 41.42 |
+| **No reranker, 10 videos screened** | **42.55** | **28.92** (CI 27.5-30.4) | **19.33** (CI 18.1-20.6) | **44.92 / 30.08** | **52.72 / 36.88** |
+| No reranker, without margin | 42.55 | 15.67 | 6.45 | 39.84 / 23.33 | 47.66 / 29.09 |
+
+- Screening lifts top-1 video from 34.76 to 42.55 (paired CI of the gain +6.6 to +8.9); the right video is among the
+  10 candidates for 69.8% of queries. Verification P(yes) alone gives 38.82, so the first-stage scores still matter.
+- Dropping the GPU reranker costs 3.6 points of top-1 video and about 2.2 / 1.3 points of VCMR R@1. With the right
+  video given, grounding is unchanged (SVMR 70.00 / 47.31).
+- Train fold (cross-fitted, 1,200 queries): 28.17 / 18.75, top-1 video 43.5.
+- Calibration is weaker than in the main pipeline: tIoU 0.5 AUROC 0.724, ECE 0.046; risk target 0.5 -> 41.2% coverage
+  at 0.54 risk, 0.4 -> 23.9% at 0.47.
+- Cost: 10 verification calls at 1 fps plus 1.3 grounding calls, about 0.008 USD per query.
 
 **Novelty check:** `docs/NOVELTY.md`.
 
@@ -515,7 +537,7 @@ Reading:
 
 ## Next (in order)
 
-1. Finish the full no-GPU run (hosted screening instead of the reranker), then test the search API end to end.
+1. Rerun the RELAY recipe with the same hosted model (2B frame index building on CPU, `configs/e0_charades_fig_qwen3vl_2b_frames.yaml`).
 2. Upload the hosted-run predictions and the API response cache index to a release (backup).
 3. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns.
 4. If retrieval stays the limit (top-1 video 46%): fine-tune the embedder or reranker on the training split.
