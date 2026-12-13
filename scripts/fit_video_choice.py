@@ -34,7 +34,7 @@ def load(rerank, verify, top):
     for v in V:
         r = R[v["qid"]]
         vids = list(dict.fromkeys(p[0] for p in r["pred"]))[:top]
-        best = max(p[3] for p in r["pred"])
+        best = max((p[3] for p in r["pred"]), default=0.0)
         py = [v["spans"].get(c, {}).get("p_yes") for c in vids]
         pyf = [0.5 if p is None else p for p in py]
         X = []
@@ -42,7 +42,7 @@ def load(rerank, verify, top):
             sc = [p[3] for p in r["pred"] if p[0] == c]
             others = [pyf[i] for i in range(len(vids)) if i != j] or [0.0]
             X.append([j, max(sc), best - max(sc), len(sc), pyf[j], float(py[j] is None), pyf[j] - max(others)])
-        Q.append({"qid": v["qid"], "gt_video": v["video_id"], "gt": v["gt"], "vids": vids, "X": np.array(X, float),
+        Q.append({"qid": v["qid"], "gt_video": v["video_id"], "gt": v["gt"], "vids": vids, "X": np.array(X, float).reshape(-1, len(FEATS)),
                   "y": np.array([c == v["video_id"] for c in vids]), "pred": r["pred"]})
     return Q
 

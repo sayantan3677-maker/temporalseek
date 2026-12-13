@@ -111,6 +111,38 @@ class HostedClient:
             return out
         raise RuntimeError(f"{model}: giving up after retries: {err}")
 
+    def embed(self, model: str, texts: list[str], input_type: str = "document", price_per_token: float = 0.05e-6):
+        """Text embeddings (float32 array, one row per text), cached per batch."""
+        import numpy as np
+        body = {"model": model, "input": texts, "input_type": input_type}
+        key = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+        cpath = self.cache_dir / "emb" / key[:2] / f"{key}.npy"
+        if cpath.exists():
+            return np.load(cpath)
+        err = None
+        for attempt in range(8):
+            self._throttle()
+            try:
+                r = self._http.post(f"{BASE_URL}/embeddings", headers={"Authorization": f"Bearer {self.key}"}, json=body)
+            except httpx.HTTPError as e:
+                err = repr(e); time.sleep(2 * (attempt + 1)); continue
+            if r.status_code == 429 or r.status_code >= 500:
+                err = f"{r.status_code} {r.text[:200]}"; time.sleep(float(r.headers.get("Retry-After", 2 * (attempt + 1)))); continue
+            j = r.json()
+            if r.status_code != 200 or "error" in j:
+                raise RuntimeError(f"{model}: {r.status_code} {json.dumps(j)[:500]}")
+            emb = np.array([d["embedding"] for d in sorted(j["data"], key=lambda d: d["index"])], dtype=np.float32)
+            cost = j["usage"]["prompt_tokens"] * price_per_token
+            with self._lock:
+                self.spent += cost; self.calls += 1
+                with open(self.ledger, "a") as f:
+                    f.write(json.dumps({"ts": round(time.time(), 1), "tag": self.tag, "model": model, "prompt_tokens": j["usage"]["prompt_tokens"],
+                                        "completion_tokens": 0, "cached_tokens": 0, "usd": round(cost, 8)}) + "\n")
+            cpath.parent.mkdir(parents=True, exist_ok=True)
+            np.save(cpath, emb)
+            return emb
+        raise RuntimeError(f"{model}: giving up after retries: {err}")
+
     def map(self, fn, items, desc: str = "api"):
         with ThreadPoolExecutor(self.concurrency) as ex:
             return list(tqdm(ex.map(fn, items), total=len(items), desc=desc, mininterval=10))

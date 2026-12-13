@@ -1,0 +1,67 @@
+{
+  "name": "emb8b-rerank8b-verify27b",
+  "candidates_per_query": 4,
+  "inputs": {
+    "name": "emb8b-rerank8b-verify27b",
+    "train_rerank": "experiments/e5-charades-fig-trainfold0-emb8b-rerank8b-20261211-172446/predictions-reranked.jsonl",
+    "train_verify": "experiments/e5-charades-fig-trainfold0-emb8b-rerank8b-verify-qwen3.8-27b-top5-20261212-213044/predictions-grounding.jsonl",
+    "test_rerank": "experiments/e1-charades-fig-qwen3vl-emb-8b-20261211-131024/predictions-reranked.jsonl",
+    "test_verify": "experiments/e1-charades-fig-qwen3vl-emb-8b-verify-qwen3.8-27b-top5-20261213-003114/predictions-grounding.jsonl"
+  },
+  "train_in_sample": {
+    "n_present": 3108,
+    "n_absent": 3108,
+    "auroc_present_vs_absent": 0.6932258720386133,
+    "auprc_present_vs_absent": 0.6972164776778699,
+    "auroc_answerable_vs_absent": 0.828291147337178,
+    "note": "answerable = present queries whose chosen video is right",
+    "operating_points": {
+      "0.05": {
+        "threshold": 0.5102043193685859,
+        "false_accept_rate_absent": 0.05019305019305019,
+        "accept_rate_present": 0.20785070785070786,
+        "accept_rate_answerable": 0.38358905937291526
+      },
+      "0.1": {
+        "threshold": 0.362040989359321,
+        "false_accept_rate_absent": 0.10006435006435006,
+        "accept_rate_present": 0.3162805662805663,
+        "accept_rate_answerable": 0.5470313542361575
+      },
+      "0.2": {
+        "threshold": 0.2494789702235942,
+        "false_accept_rate_absent": 0.20012870012870013,
+        "accept_rate_present": 0.4543114543114543,
+        "accept_rate_answerable": 0.6997998665777185
+      }
+    }
+  },
+  "test": {
+    "n_present": 3710,
+    "n_absent": 3710,
+    "auroc_present_vs_absent": 0.6668908246815993,
+    "auprc_present_vs_absent": 0.6648244838163017,
+    "auroc_answerable_vs_absent": 0.8027276421602711,
+    "note": "answerable = present queries whose chosen video is right",
+    "operating_points": {
+      "0.05": {
+        "threshold": 0.5102043193685859,
+        "false_accept_rate_absent": 0.057412398921832884,
+        "accept_rate_present": 0.19164420485175201,
+        "accept_rate_answerable": 0.36101295641931685
+      },
+      "0.1": {
+        "threshold": 0.362040989359321,
+        "false_accept_rate_absent": 0.13099730458221023,
+        "accept_rate_present": 0.3212938005390836,
+        "accept_rate_answerable": 0.5447585394581861
+      },
+      "0.2": {
+        "threshold": 0.2494789702235942,
+        "false_accept_rate_absent": 0.2366576819407008,
+        "accept_rate_present": 0.46576819407008085,
+        "accept_rate_answerable": 0.7002355712603062
+      }
+    }
+  }
+}
