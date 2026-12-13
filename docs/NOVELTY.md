@@ -1,0 +1,76 @@
+# Novelty check (blueprint section 2 gate)
+
+Written 2026-12-13. Purpose: state, claim by claim, what TemporalSeek does that the closest published systems do
+not, and which blueprint claims the experiments do **not** support. Numbers from other papers are author-reported
+and were not rerun here. Sources read: RELAY (arXiv 2611.29877, full paper), VideoSearch-R1 (arXiv 2607.00446, paper
+and README), SCAC (released code only; the paper is behind a paywall and was not read), VERIFIED (arXiv 2410.08593),
+EventFormer (arXiv 2402.13566), VideoRAG (arXiv 2502.01549, indexing and retrieval sections), Video-GAR and RefCap
+(README only). Not yet searched: negative-aware / open-set moment retrieval and the wider adaptive-inference
+literature. That search is still owed before any manuscript.
+
+## What each system does at query time
+
+| Step | RELAY (training-free) | VideoSearch-R1 (trained) | SCAC (training-free) | TemporalSeek (training-free) |
+|---|---|---|---|---|
+| First stage | Frame embeddings (Qwen3-VL-Embedding-2B), best frame per video, query-bank hubness correction | Video embeddings at 1 fps, top-1 video per turn | BLIP caption/keyframe features per event | Multi-scale window embeddings (Qwen3-VL-Embedding-8B), top 20 windows |
+| Re-ordering | Per-video notes + one text listwise call, RRF with search | Soft query refinement (learned tokens), up to 2 turns | Mean minus variance of sub-event scores | Visual reranker (Qwen3-VL-Reranker-8B) on windows |
+| Verification | Optional: check top 3 in order, accept the first not contradicted | Trained match / no-match decision | None | One call per top-5 video; P(yes) from log-probabilities, fused with reranker scores by a logistic model fitted on train |
+| Grounding | One call on the top video, optional refinement | Same model emits start / end | Similarity-curve proposals + two-branch boundary calibration | One reasoning call on the chosen video |
+| Boundary fix | Fixed margin (2 s) | None | "Profit-setback" calibration | Fixed asymmetric margin fitted on train (2.0 s / 2.25 s) |
+| Confidence / abstain | None reported | None reported | None | Calibrated P(answer correct), risk-coverage, constructed no-match test |
+| Compute policy | Fixed | Fixed turns | Fixed | Fixed and adaptive compared at matched call budgets |
+
+## Charades-FIG test (VERIFIED), R@1
+
+| System | Trained | top-1 video | VCMR 0.5 | VCMR 0.7 |
+|---|---|---|---|---|
+| SQuiDNet | yes | 11.67 | 2.61 | 0.94 |
+| VideoSearch-R1 | yes | 24.6 | 13.4 | 8.2 |
+| RELAY | no | 32.77 | 11.75 | 5.38 |
+| RELAY + 2 s margin | no | 32.77 | 21.37 | 14.84 |
+| RELAY + margin + verification | no | 36.83 | 24.46 | not reported |
+| TemporalSeek, no margin | no | 46.18 | 16.91 | 6.80 |
+| TemporalSeek, margin fitted on train | no | 46.18 | 31.10 | 20.62 |
+
+Caveats on this table: (1) our stack uses 8B embedding and reranking models and a hosted 27B model, RELAY uses a 2B
+embedder plus a proprietary VLM, VideoSearch-R1 a 2B model: this is not a like-for-like compute comparison;
+(2) the other rows are author-reported; (3) the margin fits the annotation convention of the benchmark (RELAY's own
+analysis says so), so the no-margin row is the fairer measure of grounding quality.
+
+## Claims the experiments support
+
+1. **A visual reranker plus log-probability verification, fused by a small model fitted on train data, picks the
+   right video more often than either alone.** Reranker order 43.84 -> 46.18 (paired CI of the gain +1.5 to +3.1);
+   verification P(yes) alone is worse than the reranker (42.15). RELAY's verification is a hard accept / reject in rank
+   order; ours is a soft score fused with ranking evidence. This is an incremental difference, not a new idea.
+2. **Splitting verification (no reasoning, soft score) from grounding (with reasoning) is better than one call for
+   both.** Reasoning makes P(yes) all-or-nothing (AUROC 0.652 vs 0.706 on dev) but gives tighter spans (with margin:
+   SVMR 69.57 / 47.66 on test vs 55.5 / 26.5 raw for the non-reasoning call).
+3. **Calibrated confidence for the final answer** (AUROC 0.755, ECE 0.024 at tIoU 0.5 on test, thresholds fitted on
+   train only). None of the compared systems reports calibration or abstention on this benchmark. This, with the
+   explicit cost accounting, is the part of the blueprint's candidate contribution that holds up.
+4. **Negative results that are worth reporting:** RELAY's notes-based ranking and query-bank correction give no gain
+   on top of a strong visual reranker (they were designed for a weaker first stage); a notes text channel fused by RRF
+   helps recall at depth 5-20 by about 1 point and hurts rank 1.
+
+## Claims the experiments do NOT support (do not make them)
+
+1. **"A query-adaptive policy improves the accuracy-compute trade-off."** This is the blueprint's central hypothesis
+   and it failed twice: adaptive reranking depth (GPU cascade) and adaptive verification calls (hosted pipeline) both
+   match a fixed budget within noise. Early stopping saves about two thirds of verification calls relative to always
+   verifying 5 videos, but a fixed budget of 2 calls does about as well. Per the blueprint's own failure criterion,
+   no research improvement can be claimed for the policy.
+2. **"Compact models."** The best numbers use 8B and 27B models. The 2B cascade is far behind (17.39 / 6.75).
+3. **State of the art.** Protocols match (same benchmark files, same metrics), but competing numbers were not rerun
+   and model sizes differ. "Higher than the published training-free and trained results on Charades-FIG" is the
+   strongest statement the evidence allows, and only for this one dataset.
+4. **Generalisation (RQ4).** No second dataset has been run.
+5. **Event constraints (RQ3)** are untested at the time of writing; SCAC already does event decomposition, so the
+   idea itself is not new.
+
+## What would make a defensible paper
+
+- The reliability angle (calibrated abstention, no-match behaviour, cost per query) across at least two datasets,
+  with the adaptive-policy result reported honestly as negative.
+- A matched-compute comparison: our pipeline restricted to 2B models against VideoSearch-R1 and RELAY.
+- Rerun RELAY's public recipe end to end with the same hosted model, so the comparison is not author-reported only.
