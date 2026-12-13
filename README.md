@@ -4,8 +4,8 @@ Budget-constrained, uncertainty-aware video corpus moment retrieval (VCMR) with 
 multimodal models. Given a text query, find the video *and* the time interval in a corpus of
 untrimmed videos.
 
-Status: E0 (frame embeddings + exact search) implemented; E1 (direct video embeddings) wired,
-pending the GPU node. See `experiments/` for run outputs.
+Status and results: `docs/STATUS.md`. Comparison with prior work: `docs/NOVELTY.md`. Run outputs are in
+`experiments/`.
 
 ## Layout
 

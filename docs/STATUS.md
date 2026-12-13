@@ -13,7 +13,7 @@ Last updated: 2026-12-13 12:30 UTC
   The hosted-model outputs of 2026-12-12/13 (API response cache, per-run predictions) are on the server only until the
   next release upload.
 - Hosted-model spend so far: about 75 USD (provider usage endpoint is the source of truth; the local ledger
-  `/root/logs/api_usage.jsonl` misses requests that timed out). Cap agreed with the owner: 300 USD.
+  `/root/logs/api_usage.jsonl` misses requests that timed out). Budget cap: 300 USD.
 - Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-cpu` (Python 3.12, CPU torch), videos
   `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, indexes `/root/indexes`, frame cache
   `/root/cache/frames`, API response cache `/root/cache/api`, saved query embeddings `/root/cache/qemb`.
@@ -524,4 +524,4 @@ Reading:
 
 - Backup: code and metrics are in git; saved scores, logs and indexes are in the private release `artifacts-2026-12-11`. Videos and model weights are not backed up (both can be downloaded again).
 - Charades licence is non-commercial: evaluation only, no redistribution, not for product training.
-- Novelty gate (blueprint section 2) not started.
+- Novelty gate (blueprint section 2): first pass in `docs/NOVELTY.md`; the negative-aware and adaptive-inference literature is still to be searched.

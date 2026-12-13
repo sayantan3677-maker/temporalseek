@@ -6,7 +6,7 @@ and were not rerun here. Sources read: RELAY (arXiv 2611.29877, full paper), Vid
 and README), SCAC (released code only; the paper is behind a paywall and was not read), VERIFIED (arXiv 2410.08593),
 EventFormer (arXiv 2402.13566), VideoRAG (arXiv 2502.01549, indexing and retrieval sections), Video-GAR and RefCap
 (README only). Not yet searched: negative-aware / open-set moment retrieval and the wider adaptive-inference
-literature. That search is still owed before any manuscript.
+literature; that search comes before any manuscript.
 
 ## What each system does at query time
 
@@ -53,13 +53,13 @@ analysis says so), so the no-margin row is the fairer measure of grounding quali
    on top of a strong visual reranker (they were designed for a weaker first stage); a notes text channel fused by RRF
    helps recall at depth 5-20 by about 1 point and hurts rank 1.
 
-## Claims the experiments do NOT support (do not make them)
+## Claims the experiments do not support
 
 1. **"A query-adaptive policy improves the accuracy-compute trade-off."** This is the blueprint's central hypothesis
    and it failed twice: adaptive reranking depth (GPU cascade) and adaptive verification calls (hosted pipeline) both
    match a fixed budget within noise. Early stopping saves about two thirds of verification calls relative to always
-   verifying 5 videos, but a fixed budget of 2 calls does about as well. Per the blueprint's own failure criterion,
-   no research improvement can be claimed for the policy.
+   verifying 5 videos, but a fixed budget of 2 calls does about as well. By the blueprint's failure criterion,
+   the policy is not claimed as an improvement.
 2. **"Compact models."** The best numbers use 8B and 27B models. The 2B cascade is far behind (17.39 / 6.75).
 3. **State of the art.** Protocols match (same benchmark files, same metrics), but competing numbers were not rerun
    and model sizes differ. "Higher than the published training-free and trained results on Charades-FIG" is the
@@ -71,6 +71,6 @@ analysis says so), so the no-margin row is the fairer measure of grounding quali
 ## What would make a defensible paper
 
 - The reliability angle (calibrated abstention, no-match behaviour, cost per query) across at least two datasets,
-  with the adaptive-policy result reported honestly as negative.
+  with the adaptive-policy result reported as negative.
 - A matched-compute comparison: our pipeline restricted to 2B models against VideoSearch-R1 and RELAY.
 - Rerun RELAY's public recipe end to end with the same hosted model, so the comparison is not author-reported only.
