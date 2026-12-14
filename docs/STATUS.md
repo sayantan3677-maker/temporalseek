@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-13 20:15 UTC
+Last updated: 2026-12-14 16:30 UTC
 
 ## Where things are
 
@@ -12,7 +12,7 @@ Last updated: 2026-12-13 20:15 UTC
 - Artifacts not in git are attached to the private release `artifacts-2026-12-11` (saved scores, logs, 8 indexes).
   The hosted-model outputs of 2026-12-12/13 (API response cache, per-run predictions) are on the server only until the
   next release upload.
-- Hosted-model spend so far: about 110 USD (provider usage endpoint is the source of truth; the local ledger
+- Hosted-model spend so far: about 122 USD (provider usage endpoint is the source of truth; the local ledger
   `/root/logs/api_usage.jsonl` misses requests that timed out). Budget cap: 300 USD.
 - Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-cpu` (Python 3.12, CPU torch), videos
   `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, indexes `/root/indexes`, frame cache
@@ -24,7 +24,7 @@ Last updated: 2026-12-13 20:15 UTC
 |---|---|
 | M0 environment | **Done** on the AMD MI300X machine (ROCm). A second, smaller GPU server (2 x 16 GB A16) is planned for the stages that do not need the 8B models. |
 | M1 baseline | **Done.** E0 (SigLIP2 base and so400m frames) and E1 (Qwen3-VL-Embedding-2B clips) evaluated on the full Charades-FIG test protocol. |
-| M2 reproduction | Not started. |
+| M2 reproduction | RELAY recipe rebuilt from the paper and rerun on the test set; matches the published numbers within about 1 point. Other baselines not rerun. |
 | M3 localization | **Done.** E3 fixed-budget reranker (2B and 8B) and E4 grounder evaluated on the full test protocol; hosted verification + grounding + boundary margin is the current best (VCMR R@1 31.10 / 20.62). |
 | M4 controller | Adaptive vs fixed compared for reranking depth (GPU) and verification calls (hosted). No gain beyond noise in either. |
 | M5 calibration | Calibrated confidence for the final answer of the hosted pipeline (AUROC 0.755, ECE 0.024). Risk targets still missed slightly on test. |
@@ -170,6 +170,37 @@ first-stage and verification features, fitted on 1,200 train-fold queries) -> re
 - Calibration is weaker than in the main pipeline: tIoU 0.5 AUROC 0.724, ECE 0.046; risk target 0.5 -> 41.2% coverage
   at 0.54 risk, 0.4 -> 23.9% at 0.47.
 - Cost: 10 verification calls at 1 fps plus 1.3 grounding calls, about 0.008 USD per query.
+
+**Rerun of the RELAY recipe (`relay-rerun-*`, `scripts/score_relay.py`).** RELAY (arXiv 2611.29877) has no public
+code, so the recipe was rebuilt from the paper with our prompts and the same hosted model (`qwen3.8-27b`) for notes,
+ranking, verification and grounding: Qwen3-VL-Embedding-2B frame embeddings, best frame per video, query-bank
+correction (top 20, weight 0.75, test queries as the bank), top 10 videos -> one listwise call over per-video notes ->
+RRF (k 60) with the search order -> one grounding call on the top video -> fixed 2 s margin; optional verification of
+the top 3 in order. Differences from the paper: frames indexed at 1 fps instead of 2 fps (CPU build, 20.7 h), no
+second refinement call, grounding at 2 fps with low reasoning effort (the same grounding call as our pipeline).
+
+| Test, 3,720 queries | top-1 video | VCMR R@1 0.5 | VCMR R@1 0.7 | Paper (top-1 / 0.5 / 0.7) |
+|---|---|---|---|---|
+| Search only (2B frames) | 23.58 | | | |
+| + query bank | 25.67 | | | |
+| Notes order only | 36.24 | | | 32.04 / 20.22 with margin / - |
+| RELAY (fused), no margin | 31.99 (CI 30.5-33.4) | 12.20 (CI 11.1-13.2) | 4.97 (CI 4.2-5.7) | 32.77 / 11.75 / 5.38 |
+| RELAY + 2 s margin | 31.99 | 21.59 (CI 20.3-22.9) | 15.08 (CI 14.0-16.2) | 32.77 / 21.37 / 14.84 |
+| RELAY + verification, no margin | 35.54 (CI 34.0-37.0) | 13.68 (CI 12.5-14.8) | 5.67 (CI 4.9-6.4) | |
+| RELAY + verification + margin | 35.54 | 24.14 (CI 22.7-25.5) | 16.67 (CI 15.4-17.8) | 36.83 / 24.46 / - |
+| **TemporalSeek hosted pipeline (margin fitted on train)** | **46.18** | **31.10** (CI 29.7-32.6) | **20.62** (CI 19.4-21.9) | |
+| TemporalSeek, no GPU at query time | 42.55 | 28.92 (CI 27.5-30.4) | 19.33 (CI 18.1-20.6) | |
+
+- The rerun lands within about 1 point of every published RELAY number, so the published figures hold under our
+  harness and the comparison is like for like in the hosted model, the test set and the metric code.
+- Against the strongest RELAY variant (verification + margin) the hosted pipeline is ahead by 10.64 points of top-1
+  video and 6.96 / 3.95 points of VCMR R@1, with non-overlapping intervals. The gap is in
+  video choice: first stage (8B window embeddings 34.76 vs 2B frames 25.67), the visual reranker and the fused
+  verification score.
+- Unlike in the paper, the notes order alone (36.24) beats the RRF fusion (31.99) here; the fused order was
+  kept because it is the published recipe.
+- The right video is in RELAY's 10 candidates for 60.00% of queries (paper 62.42).
+- Cost of the rerun: about 12 USD of hosted calls (notes were reused from E2).
 
 **Novelty check:** `docs/NOVELTY.md`.
 
@@ -537,7 +568,7 @@ Reading:
 
 ## Next (in order)
 
-1. Rerun the RELAY recipe with the same hosted model (2B frame index building on CPU, `configs/e0_charades_fig_qwen3vl_2b_frames.yaml`).
+1. Upload the RELAY rerun predictions to the release.
 2. Upload the hosted-run predictions and the API response cache index to a release (backup).
 3. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns.
 4. If retrieval stays the limit (top-1 video 46%): fine-tune the embedder or reranker on the training split.

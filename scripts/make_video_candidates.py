@@ -28,6 +28,10 @@ def main():
     ap.add_argument("--qemb", required=True)
     ap.add_argument("--top-videos", type=int, default=20)
     ap.add_argument("--windows-per-video", type=int, default=3)
+    ap.add_argument("--bank-qemb", default=None, help="query bank for hubness correction (RELAY): npz of query embeddings")
+    ap.add_argument("--bank-k", type=int, default=20)
+    ap.add_argument("--bank-alpha", type=float, default=0.75)
+    ap.add_argument("--tag", default="")
     args = ap.parse_args()
     cfg = load_config(args.config)
     ds = cfg["dataset"]
@@ -37,8 +41,11 @@ def main():
     Q = z["emb"]
     wi = WindowIndex.from_clips(EmbeddingStore.load(index_dir(cfg)))
     S = wi.video_scores(Q)
+    if args.bank_qemb:  # s~(q, v) = s(q, v) - alpha * mean of the top-k bank similarities of video v
+        B = wi.video_scores(np.load(args.bank_qemb)["emb"])
+        S = S - args.bank_alpha * np.sort(B, axis=0)[-args.bank_k:].mean(0)
     order = np.argsort(-S, axis=1)[:, :args.top_videos]
-    run = Path(cfg["paths"]["experiments_root"]) / f'{cfg["run_name"]}-videocands-{time.strftime("%Y%m%d-%H%M%S")}'
+    run = Path(cfg["paths"]["experiments_root"]) / f'{cfg["run_name"]}-videocands{"-" + args.tag if args.tag else ""}-{time.strftime("%Y%m%d-%H%M%S")}'
     run.mkdir(parents=True)
     hits = {k: 0 for k in (1, 3, 5, 10, 20)}
     with open(run / "predictions-videocands.jsonl", "w") as f:
@@ -51,7 +58,7 @@ def main():
             for k in hits:
                 hits[k] += q.video_id in vids[:k]
             f.write(json.dumps({"qid": q.qid, "video_id": q.video_id, "gt": [q.start_s, q.end_s], "pred": pred}) + "\n")
-    res = {"n_queries": len(queries), "top_videos": args.top_videos, "video_recall": {f"r{k}": 100 * h / len(queries) for k, h in hits.items()}}
+    res = {"n_queries": len(queries), "top_videos": args.top_videos, "bank": args.bank_qemb, "bank_k": args.bank_k, "bank_alpha": args.bank_alpha, "video_recall": {f"r{k}": 100 * h / len(queries) for k, h in hits.items()}}
     (run / "metrics.json").write_text(json.dumps(res, indent=2))
     print(res, "\nwrote", run)
 

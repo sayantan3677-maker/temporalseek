@@ -26,6 +26,8 @@ def main():
     ap.add_argument("--fold-index", type=int, default=None, help="override dataset.fold.index")
     ap.add_argument("--out-root", default="/root/cache/qemb")
     ap.add_argument("--batch-size", type=int, default=8)
+    ap.add_argument("--query-instruction", default=None, help="override model.args.query_instruction")
+    ap.add_argument("--tag", default="", help="suffix for the output file name")
     args = ap.parse_args()
     cfg = load_config(args.config)
     ds = cfg["dataset"]
@@ -33,9 +35,11 @@ def main():
         ds["fold"] = {**ds["fold"], "index": args.fold_index}
     queries = select_fold(load_queries(cfg["paths"]["anno_root"], ds["name"], ds["split"], ds.get("query_field", "fig_desc")), ds)
     fold = f'-fold{ds["fold"]["index"]}' if ds.get("fold") else ""
-    out = Path(args.out_root) / f'{cfg["model"]["name"]}-{ds["name"]}-{ds["split"]}{fold}.npz'
+    out = Path(args.out_root) / f'{cfg["model"]["name"]}-{ds["name"]}-{ds["split"]}{fold}{"-" + args.tag if args.tag else ""}.npz'
     out.parent.mkdir(parents=True, exist_ok=True)
     cfg["model"]["args"]["batch_size"] = args.batch_size
+    if args.query_instruction:
+        cfg["model"]["args"]["query_instruction"] = args.query_instruction
     enc = build_encoder(cfg["model"])
     embs, t0 = [], time.time()
     texts = [q.text for q in queries]
