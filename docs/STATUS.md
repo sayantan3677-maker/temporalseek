@@ -568,10 +568,9 @@ Reading:
 
 ## Next (in order)
 
-1. Upload the RELAY rerun predictions to the release.
-2. Upload the hosted-run predictions and the API response cache index to a release (backup).
-3. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns.
-4. If retrieval stays the limit (top-1 video 46%): fine-tune the embedder or reranker on the training split.
+1. Hosted-run and RELAY-rerun predictions are backed up in the private release `artifacts-2026-12-13`; the API response cache (1.6 GB) is on the server only.
+2. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns.
+3. If retrieval stays the limit (top-1 video 46%): fine-tune the embedder or reranker on the training split.
 
 ## Open items
 
