@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-15 01:00 UTC
+Last updated: 2026-12-15 09:00 UTC
 
 ## Where things are
 
@@ -236,8 +236,28 @@ rerun with `qwen3.8-flash-next` (0.10 / 0.20 USD per million input / output toke
 - Query instruction for the 8B embedder (train fold, video recall r1 / r10): default 36.77 / 70.71; RELAY's
   instruction 37.34 / 71.41; a longer instruction naming actions, appearance and objects 37.57 / 71.99. Inside the
   noise, so the default stays.
-- WeMM-Embedding-2B (the blueprint's alternative embedder) loads and runs on the CPU server: 0.58 s per frame,
-  4.0 s per 10-frame clip. A test index for a like-for-like comparison with Qwen3-VL-Embedding-2B is the next run.
+- Verification scores of both hosted models together in the video chooser: 46.72 top-1 video against 46.56 with
+  `qwen3.8-flash-next` alone (paired CI of the difference -0.3 to +0.6). Dropped.
+
+**WeMM-Embedding-2B as first stage (`e1-charades-fig-wemm-emb-2b-*`, `temporalseek/models/wemm.py`).** The blueprint's
+alternative embedder, 10 s ordered-frame clips at 1 fps, same protocol as E1. The index was built on the CPU server
+(1,334 videos, 7,315 clips, 7.6 h, bfloat16; 0.1 s per query).
+
+| First stage, 10 s windows (test) | VCMR 0.5 r1 / r5 / r10 / r100 | VCMR 0.7 r1 / r5 / r10 / r100 | VR r1 / r5 / r10 / r100 | SVMR 0.5 r1 / 0.7 r1 |
+|---|---|---|---|---|
+| Qwen3-VL-Embedding-2B | 14.22 / 31.72 / 39.03 / 64.62 | 5.86 / 14.87 / 18.01 / 29.01 | 26.26 / 49.44 / 59.81 / 89.30 | 51.02 / 20.65 |
+| Qwen3-VL-Embedding-8B | 17.34 / 37.07 / 45.67 / 68.52 | 7.77 / 16.51 / 20.27 / 30.08 | 30.62 / 56.75 / 67.31 / 92.61 | 52.61 / 21.64 |
+| **WeMM-Embedding-2B** | **21.83 / 42.23 / 50.73 / 73.09** | **9.60 / 18.60 / 22.50 / 31.61** | **35.97 / 60.67 / 69.62 / 94.41** | **56.80 / 22.66** |
+| (reference) 8B embedder multi-scale + 8B reranker on top 20 | 21.85 / 43.87 / 51.75 / 74.97 | 8.23 / 26.37 / 32.74 / 52.15 | 43.84 (top-1 video) | |
+
+- The 2B WeMM embedder alone, with no reranker, equals the 8B embedder plus 8B reranker at rank 1 (21.83 / 9.60 vs
+  21.85 / 8.23) and is 4.5 / 1.8 points above the 8B embedder on the same windows. It needs no GPU.
+- Video recall, 8B multi-scale windows and WeMM-2B together (z-scored sum, equal weight, not fitted), test
+  r1 / r5 / r10 / r20: 8B 34.76 / 60.16 / 69.76 / 78.33; WeMM-2B 35.97 / 60.70 / 69.62 / 78.58; both
+  38.74 / 63.95 / 73.74 / 82.39. The two embedders make different mistakes, so the right video is in the top 10 four
+  points more often.
+- Running next: WeMM-2B index of train fold 0 (to fit the video chooser on WeMM candidates) and of the DiDeMo-FIG test
+  videos (1,002 videos, all found).
 
 **Novelty check:** `docs/NOVELTY.md`.
 
@@ -605,7 +625,7 @@ Reading:
 
 ## Next (in order)
 
-1. WeMM-Embedding-2B test index (10 s clips, CPU) and comparison with Qwen3-VL-Embedding-2B / 8B at the first stage.
+1. Hosted pipeline on WeMM-2B (and WeMM-2B + 8B) candidates once the train-fold index is built; then DiDeMo-FIG with the frozen recipe.
 2. Hosted-run and RELAY-rerun predictions are backed up in the private release `artifacts-2026-12-13`; the API response cache is on the server only.
 3. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns, larger WeMM embedders (4B, 9B).
 4. If retrieval stays the limit (top-1 video 46-47%): fine-tune the embedder or reranker on the training split.

@@ -11,4 +11,7 @@ def build_encoder(model_cfg: dict) -> Encoder:
     if kind == "qwen3vl":
         from .qwen3vl import Qwen3VLEncoder
         return Qwen3VLEncoder(**model_cfg.get("args", {}))
+    if kind == "wemm":
+        from .wemm import WeMMEncoder
+        return WeMMEncoder(**model_cfg.get("args", {}))
     raise ValueError(f"unknown model type: {kind}")
