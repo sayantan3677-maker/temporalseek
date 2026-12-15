@@ -1,18 +1,18 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-14 16:30 UTC
+Last updated: 2026-12-15 01:00 UTC
 
 ## Where things are
 
 - **Running on a Vultr CPU server (8 vCPU, 64 GB, no GPU).** The stages after retrieval now call a hosted model
-  (Vultr Serverless Inference, `qwen3.8-27b`) instead of a local GPU model. First-stage indexes and 8B reranker scores
+  (Vultr Serverless Inference, `qwen3.8-27b` or `qwen3.8-flash-next`) instead of a local GPU model. First-stage indexes and 8B reranker scores
   are the ones saved on 2026-12-11; no new visual embeddings can be made without a GPU.
 - Repo: private GitHub `sayantan3677-maker/temporalseek` (branch `main`): all code, configs, metrics and this file.
 - Artifacts not in git are attached to the private release `artifacts-2026-12-11` (saved scores, logs, 8 indexes).
   The hosted-model outputs of 2026-12-12/13 (API response cache, per-run predictions) are on the server only until the
   next release upload.
-- Hosted-model spend so far: about 122 USD (provider usage endpoint is the source of truth; the local ledger
+- Hosted-model spend so far: about 162 USD (provider usage endpoint is the source of truth; the local ledger
   `/root/logs/api_usage.jsonl` misses requests that timed out). Budget cap: 300 USD.
 - Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-cpu` (Python 3.12, CPU torch), videos
   `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, indexes `/root/indexes`, frame cache
@@ -25,9 +25,9 @@ Last updated: 2026-12-14 16:30 UTC
 | M0 environment | **Done** on the AMD MI300X machine (ROCm). A second, smaller GPU server (2 x 16 GB A16) is planned for the stages that do not need the 8B models. |
 | M1 baseline | **Done.** E0 (SigLIP2 base and so400m frames) and E1 (Qwen3-VL-Embedding-2B clips) evaluated on the full Charades-FIG test protocol. |
 | M2 reproduction | RELAY recipe rebuilt from the paper and rerun on the test set; matches the published numbers within about 1 point. Other baselines not rerun. |
-| M3 localization | **Done.** E3 fixed-budget reranker (2B and 8B) and E4 grounder evaluated on the full test protocol; hosted verification + grounding + boundary margin is the current best (VCMR R@1 31.10 / 20.62). |
+| M3 localization | **Done.** E3 fixed-budget reranker (2B and 8B) and E4 grounder evaluated on the full test protocol; hosted verification + grounding + boundary margin is the current best (VCMR R@1 31.61 / 21.45 with `qwen3.8-flash-next`, 31.10 / 20.62 with `qwen3.8-27b`). |
 | M4 controller | Adaptive vs fixed compared for reranking depth (GPU) and verification calls (hosted). No gain beyond noise in either. |
-| M5 calibration | Calibrated confidence for the final answer of the hosted pipeline (AUROC 0.755, ECE 0.024). Risk targets still missed slightly on test. |
+| M5 calibration | Calibrated confidence for the final answer of the hosted pipeline (AUROC 0.755-0.763, ECE 0.017-0.024). Risk targets still missed slightly on test. |
 | M6 research | Not started. |
 
 ## What is built
@@ -201,6 +201,43 @@ second refinement call, grounding at 2 fps with low reasoning effort (the same g
   kept because it is the published recipe.
 - The right video is in RELAY's 10 candidates for 60.00% of queries (paper 62.42).
 - Cost of the rerun: about 12 USD of hosted calls (notes were reused from E2).
+
+**Cheaper hosted model, full run (`e4e6-final-emb8b-rerank8b-verifyflash-groundthink-*`).** The whole hosted pipeline
+rerun with `qwen3.8-flash-next` (0.10 / 0.20 USD per million input / output tokens, against 0.15 / 1.00 for
+`qwen3.8-27b`) for verification and grounding. Same recipe, same candidates, everything refitted on the train fold
+(video choice, margin 2.0 s before / 2.0 s after, calibration) and applied frozen to test.
+
+| Test, 3,720 queries | top-1 video | VCMR R@1 0.5 | VCMR R@1 0.7 | R@5 0.5 / 0.7 | R@10 0.5 / 0.7 | USD per query |
+|---|---|---|---|---|---|---|
+| `qwen3.8-27b` | 46.18 | 31.10 (CI 29.7-32.5) | 20.59 (CI 19.3-21.8) | 48.49 / 32.88 | 54.81 / 41.42 | about 0.008 |
+| **`qwen3.8-flash-next`** | **46.56** (CI 44.9-48.2) | **31.61** (CI 30.2-33.0) | **21.45** (CI 20.1-22.8) | **50.35 / 36.99** | **55.56 / 43.76** | about 0.004 |
+| `qwen3.8-flash-next`, without margin | 46.56 | 18.76 (CI 17.6-20.1) | 7.53 (CI 6.7-8.4) | 42.07 / 27.23 | 49.97 / 34.09 | |
+
+- The two models are level at rank 1 (differences inside the intervals); the cheaper model costs about half per query.
+  Rank 5 and 10 at tIoU 0.7 are 2-4 points higher with the cheaper model.
+- Video choice: 43.84 -> 46.56 (paired CI of the gain +1.9 to +3.5). P(yes) alone gives 44.76, against 42.15 for
+  `qwen3.8-27b`: the cheaper model's yes/no score separates videos better (candidate AUROC 0.80 vs about 0.72 alone).
+- SVMR (right video given): 70.03 / 48.76 with the margin, 37.45 / 15.03 without. Train fold: VCMR 33.30 / 23.29.
+- Calibration: tIoU 0.5 AUROC 0.763, ECE 0.017, accuracy at 20% coverage 65.1%, at 50% 48.7%. Risk targets -> test
+  coverage, test risk: 0.5 -> 54.7%, 0.535; 0.4 -> 38.3%, 0.46; 0.3 -> 19.4%, 0.35; 0.2 -> 6.2%, 0.26.
+  tIoU 0.7: AUROC 0.737, ECE 0.022. Coverage at each target is higher than with `qwen3.8-27b`; the targets are still
+  missed by 3-6 points.
+- Model choice was made on 300 train-fold queries before the full run: verification AUROC 0.761 vs 0.718, top-1 video
+  49.7 vs 48.0, span correct with the right video given 70.0 / 52.7 vs 67.3 / 47.0 (with margin).
+- Cost of the full run (train fold + test): about 37 USD.
+
+**Small tests that did not change the recipe (2026-12-14).**
+
+- Head-to-head comparison of the two best candidate videos in one call (400 train-fold queries): 47.4% top-1 video
+  with or without it at 2 fps, worse at 1 fps (45.1). Dropped.
+- Two first-stage embedders together (8B windows + 2B frames, z-scored sum, weight 0.25, not fitted): test video
+  recall r1 / r10 / r20 34.76 / 69.76 / 78.33 -> 36.56 / 71.05 / 80.05. Small gain; a fitted version needs a 2B frame
+  index of the train videos.
+- Query instruction for the 8B embedder (train fold, video recall r1 / r10): default 36.77 / 70.71; RELAY's
+  instruction 37.34 / 71.41; a longer instruction naming actions, appearance and objects 37.57 / 71.99. Inside the
+  noise, so the default stays.
+- WeMM-Embedding-2B (the blueprint's alternative embedder) loads and runs on the CPU server: 0.58 s per frame,
+  4.0 s per 10-frame clip. A test index for a like-for-like comparison with Qwen3-VL-Embedding-2B is the next run.
 
 **Novelty check:** `docs/NOVELTY.md`.
 
@@ -568,9 +605,10 @@ Reading:
 
 ## Next (in order)
 
-1. Hosted-run and RELAY-rerun predictions are backed up in the private release `artifacts-2026-12-13`; the API response cache (1.6 GB) is on the server only.
-2. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns.
-3. If retrieval stays the limit (top-1 video 46%): fine-tune the embedder or reranker on the training split.
+1. WeMM-Embedding-2B test index (10 s clips, CPU) and comparison with Qwen3-VL-Embedding-2B / 8B at the first stage.
+2. Hosted-run and RELAY-rerun predictions are backed up in the private release `artifacts-2026-12-13`; the API response cache is on the server only.
+3. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns, larger WeMM embedders (4B, 9B).
+4. If retrieval stays the limit (top-1 video 46-47%): fine-tune the embedder or reranker on the training split.
 
 ## Open items
 
