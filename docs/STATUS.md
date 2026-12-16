@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-16 04:15 UTC
+Last updated: 2026-12-16 14:00 UTC
 
 ## Where things are
 
@@ -12,7 +12,7 @@ Last updated: 2026-12-16 04:15 UTC
 - Artifacts not in git are attached to the private release `artifacts-2026-12-11` (saved scores, logs, 8 indexes).
   The hosted-model outputs of 2026-12-12/13 (API response cache, per-run predictions) are on the server only until the
   next release upload.
-- Hosted-model spend so far: about 184 USD (provider usage endpoint is the source of truth; the local ledger
+- Hosted-model spend so far: about 228 USD at list prices (upper bound; cached input is billed lower) (provider usage endpoint is the source of truth; the local ledger
   `/root/logs/api_usage.jsonl` misses requests that timed out). Budget cap: 300 USD.
 - Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-cpu` (Python 3.12, CPU torch), videos
   `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, indexes `/root/indexes`, frame cache
@@ -301,8 +301,30 @@ plus the hosted model), about 0.004 USD per query. Hosted cost of the run: about
 0.7 6.30 / 12.88 / 14.40 / 16.90; VR 68.78 / 90.41 / 93.82 / 99.15; SVMR 55.79 / 8.50. Video retrieval is far easier
 here than on Charades-FIG (r1 68.8 vs 36.0); the fixed 10 s window is what holds IoU 0.7 down.
 
-- Running now: DiDeMo-FIG through the hosted pipeline with the chooser, margin and confidence model fitted on the
-  Charades-FIG train fold and frozen.
+**DiDeMo-FIG, full hosted pipeline, transfer (`e4e6-final-didemo-wemm2b-screen10-flash-groundthink-*`).** WeMM-2B
+top 10 videos, `qwen3.8-flash-next` verification at 1 fps, then the video chooser, the 2.0 / 2.0 s margin and the
+confidence model exactly as fitted on the Charades-FIG train fold. Nothing was fitted or tuned on DiDeMo. Test,
+4,013 queries, 1,002 videos:
+
+| DiDeMo-FIG test | top-1 video | VCMR 0.5 r1 / r5 / r10 | VCMR 0.7 r1 / r5 / r10 | SVMR 0.5 / 0.7 |
+|---|---|---|---|---|
+| WeMM-2B first stage, 10 s windows | 68.78 | 39.07 / 69.62 / 79.04 | 6.30 / 12.88 / 14.40 | 55.79 / 8.50 |
+| **Full pipeline, Charades-fitted, frozen** | **72.96** [71.6, 74.3] | **40.74** [39.3, 42.3] / 66.31 / 76.92 | **21.60** [20.3, 22.9] / 37.85 / 40.22 | 54.82 / 28.98 |
+
+- The Charades-fitted chooser transfers: top-1 video 68.50 to 72.96 (gain CI +3.5..+5.5), candidate AUROC 0.97.
+  P(yes) alone would lower it to 65.99, so the fitted combination with the first-stage score is what carries over.
+- The gain over the first stage is at IoU 0.7 (6.30 to 21.60). At IoU 0.5 it is small (39.07 to 40.74): the grounder
+  is weaker here than on Charades (SVMR 54.82 / 28.98 against 70.03 / 48.76; without the margin 27.93 / 10.67).
+  DiDeMo moments are annotated on a 5 s grid in longer clips (about 14,000 prompt tokens per grounding call against
+  7,700), and the margin was fitted for Charades boundaries.
+- The confidence model does not transfer as well as the chooser: IoU 0.5 AUROC 0.707, ECE 0.072 (Charades test
+  0.750 / 0.021). The risk thresholds frozen from Charades give risk 0.53 / 0.49 / 0.46 / 0.34 at targets
+  0.5 / 0.4 / 0.3 / 0.2, so the lower-risk operating points are not met on the new dataset. Calibration needs a small
+  in-domain set; I did not fit one.
+- Single span r5 70.62 / 28.43; the multi-span list variant chosen on Charades trades r5 at 0.5 for r5 at 0.7.
+- Hosted cost about 27 USD (21.3 verification of 40,378 calls, 6.0 grounding), about 0.007 USD per query: DiDeMo
+  videos take roughly twice the tokens per call. One restart was needed after a provider 500 error; hosted steps are
+  now retried at the job level.
 
 **Novelty check:** `docs/NOVELTY.md`.
 
@@ -670,7 +692,7 @@ Reading:
 
 ## Next (in order)
 
-1. DiDeMo-FIG with the Charades-fitted recipe frozen (running).
+1. No further hosted runs are planned inside the 300 USD cap; about 70 USD is left as reserve.
 2. Hosted-run and RELAY-rerun predictions are backed up in the private release `artifacts-2026-12-13`; the API response cache is on the server only.
 3. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns, larger WeMM embedders (4B, 9B).
 4. If retrieval stays the limit (top-1 video 46-47%): fine-tune the embedder or reranker on the training split.
