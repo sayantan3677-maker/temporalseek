@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-16 14:00 UTC
+Last updated: 2026-12-16 18:45 UTC
 
 ## Where things are
 
@@ -325,6 +325,29 @@ confidence model exactly as fitted on the Charades-FIG train fold. Nothing was f
 - Hosted cost about 27 USD (21.3 verification of 40,378 calls, 6.0 grounding), about 0.007 USD per query: DiDeMo
   videos take roughly twice the tokens per call. One restart was needed after a provider 500 error; hosted steps are
   now retried at the job level.
+
+**Combined chooser: fused candidates plus the reranker scores already computed
+(`scripts/fit_video_choice_combined.py`, `e4e6-final-wemm2b-emb8b-rerank8b-flash-groundthink-*`).** Candidates are the
+top 10 videos of the WeMM-2B + 8B first stage; the chooser gets the fused-stage features, the 8B reranker's score
+and rank for a candidate where the reranker saw it (missing flag otherwise), and the 2 fps verification P(yes) for
+the reranker's top 5. Fitted on 1,200 train-fold queries, 5-fold cross-fit, frozen for test. No new index and almost
+no new hosted calls (under 0.2 USD).
+
+| Charades-FIG test | top-1 video | VCMR 0.5 r1 / r5 / r10 | VCMR 0.7 r1 / r5 / r10 |
+|---|---|---|---|
+| Main recipe (8B embedder + 8B reranker, top 5 verified) | 46.56 | 31.61 / 50.35 / 55.56 | 21.45 / 36.99 / 43.76 |
+| Fused candidates, no reranker | 44.97 | 30.78 / 50.08 / 59.52 | 21.37 / 34.14 / 40.91 |
+| **Fused candidates + reranker features (current best)** | **47.85** [46.3, 49.4] | **32.85** [31.3, 34.4] / 50.83 / 60.24 | **22.82** [21.5, 24.1] / 34.70 / 41.80 |
+
+- Over the fused-only chooser on the same candidates: top-1 video +2.88 (CI +2.07..+3.66). Train cross-fit 49.50,
+  VCMR 32.83 / 23.67.
+- Calibration (test, IoU 0.5): AUROC 0.770, ECE 0.018, accuracy at 20% / 50% coverage 68.8 / 49.4.
+- A first version of this script scored 55.0 top-1: the verification files also hold the ground-truth video's span
+  (kept for SVMR), and a "second verification present" feature leaked the label for videos outside the reranker's
+  top 5. The second-pass P(yes) is now read only for the reranker's top videos (`--top2`). The earlier choosers
+  never read outside their own candidate list, so they are not affected.
+- Running: the same with 20 fused candidates screened (right video in top 20 for 82.4% of test queries, 73.7% in
+  top 10).
 
 **Novelty check:** `docs/NOVELTY.md`.
 
