@@ -112,14 +112,21 @@ def main():
         for t, p in frames(CACHE, v, args.fps, args.max_side):
             content += [text_part(f"{t:.1f}s"), image_part(p)]
         content.append(text_part(prompt.format(query=queries[qi].text)))
-        return client.chat(args.model, content, temperature=0, max_completion_tokens=args.max_tokens, reasoning_effort=args.reasoning, **extra)
+        try:
+            return client.chat(args.model, content, temperature=0, max_completion_tokens=args.max_tokens, reasoning_effort=args.reasoning, **extra)
+        except RuntimeError as e:  # the provider refuses the frames of some videos; count the call as unanswered
+            if "media rejected" not in str(e):
+                raise
+            with open("/root/logs/media_rejected.log", "a") as f:
+                f.write(f"{name}\t{queries[qi].qid}\t{v}\t{str(e)[:160]}\n")
+            return {"text": "", "usage": {"prompt_tokens": 0}, "failed": True}
 
     t0 = time.time()
     outs = client.map(ground, tasks, desc="ground")
     wall = time.time() - t0
     spans = {k: parse_span(o["text"]) for k, o in zip(tasks, outs)}
     raw = {k: o["text"] for k, o in zip(tasks, outs)}
-    pyes = {k: p_yes(o) for k, o in zip(tasks, outs)} if args.verify else {}
+    pyes = {k: (None if o.get("failed") else p_yes(o)) for k, o in zip(tasks, outs)} if args.verify else {}
     ptok = np.array([o["usage"]["prompt_tokens"] for o in outs])
 
     ious = np.array([tiou(*spans[(qi, q.video_id)], q.start_s, q.end_s) if spans[(qi, q.video_id)] else 0.0 for qi, q in enumerate(queries)])

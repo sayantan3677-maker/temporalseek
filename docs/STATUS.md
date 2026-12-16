@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-15 09:00 UTC
+Last updated: 2026-12-16 02:00 UTC
 
 ## Where things are
 
@@ -12,7 +12,7 @@ Last updated: 2026-12-15 09:00 UTC
 - Artifacts not in git are attached to the private release `artifacts-2026-12-11` (saved scores, logs, 8 indexes).
   The hosted-model outputs of 2026-12-12/13 (API response cache, per-run predictions) are on the server only until the
   next release upload.
-- Hosted-model spend so far: about 162 USD (provider usage endpoint is the source of truth; the local ledger
+- Hosted-model spend so far: about 184 USD (provider usage endpoint is the source of truth; the local ledger
   `/root/logs/api_usage.jsonl` misses requests that timed out). Budget cap: 300 USD.
 - Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-cpu` (Python 3.12, CPU torch), videos
   `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, indexes `/root/indexes`, frame cache
@@ -256,8 +256,41 @@ alternative embedder, 10 s ordered-frame clips at 1 fps, same protocol as E1. Th
   r1 / r5 / r10 / r20: 8B 34.76 / 60.16 / 69.76 / 78.33; WeMM-2B 35.97 / 60.70 / 69.62 / 78.58; both
   38.74 / 63.95 / 73.74 / 82.39. The two embedders make different mistakes, so the right video is in the top 10 four
   points more often.
-- Running next: WeMM-2B index of train fold 0 (to fit the video chooser on WeMM candidates) and of the DiDeMo-FIG test
-  videos (1,002 videos, all found).
+- Train fold 0 (3,117 queries, 1,334 videos), same index settings: WeMM-2B VCMR r1 23.71 / 10.56, VR r1 39.43,
+  r10 71.74. Fusion weight for WeMM in the z-scored sum, video r1 / r10 on the train fold: 0.5 41.77 / 74.11,
+  1.0 41.80 / 74.88, 2.0 40.71 / 74.69. Equal weight is kept.
+
+**Hosted pipeline on WeMM-2B + 8B embedder candidates, no reranker
+(`e4e6-final-wemm2b-emb8b-screen10-flash-groundthink-*`).** Top 10 videos of the fused first stage, each verified by
+`qwen3.8-flash-next` at 1 fps, video chooser fitted on 1,200 train-fold queries (5-fold cross-fit), reasoning grounder
+at 2 fps in the chosen video, margin 2.0 / 2.0 fitted on train. Test, 3,720 queries:
+
+| Pipeline (test) | top-1 video | VCMR 0.5 r1 / r5 / r10 | VCMR 0.7 r1 / r5 / r10 |
+|---|---|---|---|
+| 8B embedder top 10, no reranker | 42.55 | 28.92 / - / - | 19.33 / - / - |
+| **WeMM-2B + 8B embedder top 10, no reranker** | **44.97** [43.4, 46.6] | **30.78** [29.3, 32.3] / 50.08 / 59.52 | **21.37** [20.0, 22.6] / 34.14 / 40.91 |
+| 8B embedder top 20 + 8B reranker (main recipe) | 46.56 | 31.61 / 50.35 / 55.56 | 21.45 / 36.99 / 43.76 |
+
+- The chooser lifts top-1 video from 38.74 to 44.97 (gain CI +5.2..+7.3); the right video is among the 10 candidates
+  for 73.74% of queries. Train cross-fit: 42.42 to 48.75, VCMR 31.83 / 23.00.
+- Adding the 2B WeMM index to the first stage replaces most of what the 8B reranker gives: within 0.8 / 0.1 points of
+  the main recipe at rank 1, and ahead at r10 for IoU 0.5 (59.52 vs 55.56) because ten videos are screened instead of five.
+- Single span 30.81 / 21.37; without the margin 18.15 / 7.31; SVMR in the chosen video 70.03 / 48.76.
+- Calibration (test, IoU 0.5): AUROC 0.755, ECE 0.028, accuracy at 20% / 50% coverage 64.5 / 46.5.
+- The provider's media gateway refused 17 of 38,177 test verification calls (400, "Failed to fetch media" /
+  `media_processing_failed`) after three attempts each, spread over 15 videos. Those candidates are scored as
+  unverified (`p_yes_missing`); the list is in `/root/logs/media_rejected.log` on the server. `hosted.py` retries
+  these errors and `run_grounding_api.py` records and skips a call that keeps failing.
+- Hosted cost of this run: about 8 USD (4.3 train verification, 2.4 new test verification on top of cached calls,
+  1.1 grounding).
+
+**Where the main pipeline fails, by query (flash main recipe, test).** By the dataset's `fig_desc_score` quintile
+(low to high), top-1 video / right video in the reranker's top 5: 35.3 / 48.8, 33.3 / 51.3, 40.5 / 59.6, 51.4 / 74.9,
+72.2 / 86.8. By query length in words: 5-12 31.0 / 50.8, 12-15 40.1 / 57.5, 15-18 47.7 / 67.3, 18-46 64.3 / 79.2.
+Short, generic queries are the ones the first stage loses; I have not hand-checked the score itself.
+
+- Running now: the same pipeline on WeMM-2B candidates alone (no 8B index), which gives the chooser to freeze for
+  DiDeMo-FIG; DiDeMo-FIG WeMM-2B index (1,002 test videos, all found) is being built on the CPU server.
 
 **Novelty check:** `docs/NOVELTY.md`.
 
@@ -625,7 +658,7 @@ Reading:
 
 ## Next (in order)
 
-1. Hosted pipeline on WeMM-2B (and WeMM-2B + 8B) candidates once the train-fold index is built; then DiDeMo-FIG with the frozen recipe.
+1. Hosted pipeline on WeMM-2B candidates alone (running); then DiDeMo-FIG with that recipe frozen.
 2. Hosted-run and RELAY-rerun predictions are backed up in the private release `artifacts-2026-12-13`; the API response cache is on the server only.
 3. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns, larger WeMM embedders (4B, 9B).
 4. If retrieval stays the limit (top-1 video 46-47%): fine-tune the embedder or reranker on the training split.

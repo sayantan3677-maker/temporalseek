@@ -1,0 +1,85 @@
+{
+  "name": "wemm2b-emb8b-screen10-flash",
+  "top": 10,
+  "features": [
+    "rank",
+    "rr_max",
+    "rr_gap_to_best",
+    "n_windows",
+    "p_yes",
+    "p_yes_missing",
+    "p_yes_minus_best_other"
+  ],
+  "coef_standardised": {
+    "rank": -0.25538126854441434,
+    "rr_max": 0.5399398610314031,
+    "rr_gap_to_best": -0.9855678837633226,
+    "n_windows": -0.049693272050301246,
+    "p_yes": -0.19749167260280545,
+    "p_yes_missing": 0.0,
+    "p_yes_minus_best_other": 1.8832395145526215
+  },
+  "train_crossfit": {
+    "n": 1200,
+    "top1_video_search": 42.41666666666667,
+    "top1_video_chosen": 48.75,
+    "top1_video_chosen_ci95": [
+      45.916666666666664,
+      51.583333333333336
+    ],
+    "diff_ci95": [
+      4.581250000000001,
+      8.000000000000002
+    ],
+    "chosen_r2": 58.25,
+    "chosen_r3": 63.0,
+    "oracle_in_candidates": 74.08333333333333,
+    "auroc_candidate": 0.9169852553418673,
+    "auroc_chosen_is_correct": 0.7911611423806546
+  },
+  "test_frozen": {
+    "n": 3720,
+    "top1_video_search": 38.73655913978495,
+    "top1_video_chosen": 44.97311827956989,
+    "top1_video_chosen_ci95": [
+      43.36021505376344,
+      46.586693548387096
+    ],
+    "diff_ci95": [
+      5.160618279569895,
+      7.284946236559142
+    ],
+    "chosen_r2": 57.28494623655914,
+    "chosen_r3": 62.983870967741936,
+    "oracle_in_candidates": 73.73655913978494,
+    "auroc_candidate": 0.9077557088991629,
+    "auroc_chosen_is_correct": 0.790970764441483
+  },
+  "ablation_test_p_yes_only": {
+    "n": 3720,
+    "top1_video_search": 38.73655913978495,
+    "top1_video_chosen": 42.096774193548384,
+    "top1_video_chosen_ci95": [
+      40.51075268817204,
+      43.68279569892473
+    ],
+    "diff_ci95": [
+      1.7204301075268824,
+      5.026881720430104
+    ],
+    "chosen_r2": 55.376344086021504,
+    "chosen_r3": 61.693548387096776,
+    "oracle_in_candidates": 73.73655913978494,
+    "auroc_candidate": 0.822629045457292,
+    "auroc_chosen_is_correct": 0.4861250446168642
+  },
+  "inputs": {
+    "name": "wemm2b-emb8b-screen10-flash",
+    "train_rerank": "experiments/e5-charades-fig-trainfold0-wemm-emb-2b-videocands-fuse8b-20261215-165422/predictions-videocands.jsonl",
+    "train_verify": "experiments/e5-charades-fig-trainfold0-wemm-emb-2b-verify-qwen3.8-flash-next-fuse8b-screen10-fps1-q1200-20261216-001229/predictions-grounding.jsonl",
+    "test_rerank": "experiments/e1-charades-fig-wemm-emb-2b-videocands-fuse8b-20261215-165426/predictions-videocands.jsonl",
+    "test_verify": "experiments/e1-charades-fig-wemm-emb-2b-verify-qwen3.8-flash-next-fuse8b-screen10-fps1-20261216-012743/predictions-grounding.jsonl",
+    "top": 10,
+    "experiments_root": "experiments"
+  }
+}

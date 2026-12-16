@@ -31,6 +31,9 @@ def main():
     ap.add_argument("--bank-qemb", default=None, help="query bank for hubness correction (RELAY): npz of query embeddings")
     ap.add_argument("--bank-k", type=int, default=20)
     ap.add_argument("--bank-alpha", type=float, default=0.75)
+    ap.add_argument("--fuse-config", default=None, help="second index (its config) whose video scores are added")
+    ap.add_argument("--fuse-qemb", default=None, help="query embeddings for the second index")
+    ap.add_argument("--fuse-weight", type=float, default=1.0, help="weight of the second index in the z-scored sum")
     ap.add_argument("--tag", default="")
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -44,6 +47,16 @@ def main():
     if args.bank_qemb:  # s~(q, v) = s(q, v) - alpha * mean of the top-k bank similarities of video v
         B = wi.video_scores(np.load(args.bank_qemb)["emb"])
         S = S - args.bank_alpha * np.sort(B, axis=0)[-args.bank_k:].mean(0)
+    if args.fuse_config:  # z-score each query's video scores per index, then add; windows still come from the first index
+        cfg2 = load_config(args.fuse_config)
+        z2 = np.load(args.fuse_qemb)
+        assert [str(x) for x in z2["qids"]] == [q.qid for q in queries], "second query embeddings do not match"
+        wi2 = WindowIndex.from_clips(EmbeddingStore.load(index_dir(cfg2)))
+        S2 = wi2.video_scores(z2["emb"])
+        col = {v: i for i, v in enumerate(wi2.video_ids)}
+        S2 = S2[:, [col[v] for v in wi.video_ids]]
+        zs = lambda M: (M - M.mean(1, keepdims=True)) / M.std(1, keepdims=True)
+        S = zs(S) + args.fuse_weight * zs(S2)
     order = np.argsort(-S, axis=1)[:, :args.top_videos]
     run = Path(cfg["paths"]["experiments_root"]) / f'{cfg["run_name"]}-videocands{"-" + args.tag if args.tag else ""}-{time.strftime("%Y%m%d-%H%M%S")}'
     run.mkdir(parents=True)
@@ -53,7 +66,11 @@ def main():
             pred = []
             for v in order[qi]:
                 vid = wi.video_ids[v]
-                pred += [[m.video_id, m.start_s, m.end_s, round(m.score, 5)] for m in wi.search_in_video(Q[qi], vid, args.windows_per_video)]
+                ms = wi.search_in_video(Q[qi], vid, args.windows_per_video)
+                if args.fuse_config:  # carry the fused video score; the window similarity only orders windows inside the video
+                    pred += [[m.video_id, m.start_s, m.end_s, round(float(S[qi, v]) + 1e-3 * m.score, 5)] for m in ms]
+                else:
+                    pred += [[m.video_id, m.start_s, m.end_s, round(m.score, 5)] for m in ms]
             vids = [wi.video_ids[v] for v in order[qi]]
             for k in hits:
                 hits[k] += q.video_id in vids[:k]

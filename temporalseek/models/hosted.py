@@ -93,6 +93,11 @@ class HostedClient:
                 err = f"{r.status_code} {r.text[:200]}"
                 time.sleep(float(r.headers.get("Retry-After", 2 * (attempt + 1)))); continue
             j = r.json()
+            if r.status_code == 400 and ("media_processing_failed" in r.text or "Failed to fetch media" in r.text):  # transient errors of the provider's media gateway
+                err = f"{r.status_code} {r.text[:200]}"
+                if attempt >= 2:
+                    raise RuntimeError(f"{model}: media rejected: {err}")
+                time.sleep(15 * (attempt + 1)); continue
             if r.status_code != 200 or "error" in j:
                 raise RuntimeError(f"{model}: {r.status_code} {json.dumps(j)[:500]}")
             out = {"text": j["choices"][0]["message"].get("content") or "", "finish": j["choices"][0].get("finish_reason"),
@@ -129,6 +134,11 @@ class HostedClient:
             if r.status_code == 429 or r.status_code >= 500:
                 err = f"{r.status_code} {r.text[:200]}"; time.sleep(float(r.headers.get("Retry-After", 2 * (attempt + 1)))); continue
             j = r.json()
+            if r.status_code == 400 and ("media_processing_failed" in r.text or "Failed to fetch media" in r.text):  # transient errors of the provider's media gateway
+                err = f"{r.status_code} {r.text[:200]}"
+                if attempt >= 2:
+                    raise RuntimeError(f"{model}: media rejected: {err}")
+                time.sleep(15 * (attempt + 1)); continue
             if r.status_code != 200 or "error" in j:
                 raise RuntimeError(f"{model}: {r.status_code} {json.dumps(j)[:500]}")
             emb = np.array([d["embedding"] for d in sorted(j["data"], key=lambda d: d["index"])], dtype=np.float32)
