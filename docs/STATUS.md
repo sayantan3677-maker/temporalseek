@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-16 02:00 UTC
+Last updated: 2026-12-16 04:15 UTC
 
 ## Where things are
 
@@ -268,6 +268,7 @@ at 2 fps in the chosen video, margin 2.0 / 2.0 fitted on train. Test, 3,720 quer
 | Pipeline (test) | top-1 video | VCMR 0.5 r1 / r5 / r10 | VCMR 0.7 r1 / r5 / r10 |
 |---|---|---|---|
 | 8B embedder top 10, no reranker | 42.55 | 28.92 / - / - | 19.33 / - / - |
+| WeMM-2B top 10, no reranker, no other index | 43.12 [41.5, 44.7] | 29.70 [28.2, 31.2] / 47.58 / 56.24 | 20.48 [19.2, 21.7] / 32.85 / 39.14 |
 | **WeMM-2B + 8B embedder top 10, no reranker** | **44.97** [43.4, 46.6] | **30.78** [29.3, 32.3] / 50.08 / 59.52 | **21.37** [20.0, 22.6] / 34.14 / 40.91 |
 | 8B embedder top 20 + 8B reranker (main recipe) | 46.56 | 31.61 / 50.35 / 55.56 | 21.45 / 36.99 / 43.76 |
 
@@ -289,8 +290,19 @@ at 2 fps in the chosen video, margin 2.0 / 2.0 fitted on train. Test, 3,720 quer
 72.2 / 86.8. By query length in words: 5-12 31.0 / 50.8, 12-15 40.1 / 57.5, 15-18 47.7 / 67.3, 18-46 64.3 / 79.2.
 Short, generic queries are the ones the first stage loses; I have not hand-checked the score itself.
 
-- Running now: the same pipeline on WeMM-2B candidates alone (no 8B index), which gives the chooser to freeze for
-  DiDeMo-FIG; DiDeMo-FIG WeMM-2B index (1,002 test videos, all found) is being built on the CPU server.
+**WeMM-2B candidates alone (`e4e6-final-wemm2b-screen10-flash-groundthink-*`).** Same pipeline with the 2B index as
+the only local model: top-1 video 35.97 to 43.12 with the chooser (gain CI +6.2..+8.1), VCMR r1 29.70 / 20.48 on
+test (train cross-fit 30.83 / 22.25, top-1 46.33); single span r5 45.48 / 30.56; calibration AUROC 0.750, ECE 0.021
+at IoU 0.5. This is 1.9 / 1.0 points under the main recipe with no GPU anywhere in the pipeline (2B embedder on CPU
+plus the hosted model), about 0.004 USD per query. Hosted cost of the run: about 5 USD.
+
+**DiDeMo-FIG, first stage (`e1-didemo-fig-wemm-emb-2b-*`).** WeMM-2B index of the 1,002 test videos (10 s windows,
+1 fps), 4,013 queries, nothing fitted on DiDeMo: VCMR 0.5 r1 / r5 / r10 / r100 39.07 / 69.62 / 79.04 / 93.07;
+0.7 6.30 / 12.88 / 14.40 / 16.90; VR 68.78 / 90.41 / 93.82 / 99.15; SVMR 55.79 / 8.50. Video retrieval is far easier
+here than on Charades-FIG (r1 68.8 vs 36.0); the fixed 10 s window is what holds IoU 0.7 down.
+
+- Running now: DiDeMo-FIG through the hosted pipeline with the chooser, margin and confidence model fitted on the
+  Charades-FIG train fold and frozen.
 
 **Novelty check:** `docs/NOVELTY.md`.
 
@@ -658,7 +670,7 @@ Reading:
 
 ## Next (in order)
 
-1. Hosted pipeline on WeMM-2B candidates alone (running); then DiDeMo-FIG with that recipe frozen.
+1. DiDeMo-FIG with the Charades-fitted recipe frozen (running).
 2. Hosted-run and RELAY-rerun predictions are backed up in the private release `artifacts-2026-12-13`; the API response cache is on the server only.
 3. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns, larger WeMM embedders (4B, 9B).
 4. If retrieval stays the limit (top-1 video 46-47%): fine-tune the embedder or reranker on the training split.
