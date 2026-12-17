@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-16 18:45 UTC
+Last updated: 2026-12-17 00:50 UTC
 
 ## Where things are
 
@@ -12,7 +12,7 @@ Last updated: 2026-12-16 18:45 UTC
 - Artifacts not in git are attached to the private release `artifacts-2026-12-11` (saved scores, logs, 8 indexes).
   The hosted-model outputs of 2026-12-12/13 (API response cache, per-run predictions) are on the server only until the
   next release upload.
-- Hosted-model spend so far: about 228 USD at list prices (upper bound; cached input is billed lower) (provider usage endpoint is the source of truth; the local ledger
+- Hosted-model spend so far: about 245 USD at list prices (upper bound; cached input is billed lower) (provider usage endpoint is the source of truth; the local ledger
   `/root/logs/api_usage.jsonl` misses requests that timed out). Budget cap: 300 USD.
 - Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-cpu` (Python 3.12, CPU torch), videos
   `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, indexes `/root/indexes`, frame cache
@@ -346,8 +346,13 @@ no new hosted calls (under 0.2 USD).
   (kept for SVMR), and a "second verification present" feature leaked the label for videos outside the reranker's
   top 5. The second-pass P(yes) is now read only for the reranker's top videos (`--top2`). The earlier choosers
   never read outside their own candidate list, so they are not affected.
-- Running: the same with 20 fused candidates screened (right video in top 20 for 82.4% of test queries, 73.7% in
-  top 10).
+- Screening 20 fused candidates instead of 10 (`e4e6-final-wemm2b-emb8b-rerank8b-flash-screen20-groundthink-*`)
+  does not help: the right video is among the candidates for 82.39% of test queries instead of 73.74%, but the
+  chooser ends at top-1 47.77 and VCMR 32.82 / 22.77 (10 candidates: 47.85, 32.85 / 22.82). The extra videos sit at
+  ranks 11-20 where the verifier cannot separate them from the nine or more look-alikes ahead of them. Cost 13 USD;
+  the 10-candidate recipe stays.
+- Running on the CPU server: WeMM-Embedding-4B index of the test videos and of train fold 0 (about 7 s per clip in
+  bfloat16), to replace the 2B index in the fused first stage if it retrieves better.
 
 **Novelty check:** `docs/NOVELTY.md`.
 
