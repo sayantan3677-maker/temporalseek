@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-17 00:50 UTC
+Last updated: 2026-12-17 10:05 UTC
 
 ## Where things are
 
@@ -351,8 +351,14 @@ no new hosted calls (under 0.2 USD).
   chooser ends at top-1 47.77 and VCMR 32.82 / 22.77 (10 candidates: 47.85, 32.85 / 22.82). The extra videos sit at
   ranks 11-20 where the verifier cannot separate them from the nine or more look-alikes ahead of them. Cost 13 USD;
   the 10-candidate recipe stays.
-- Running on the CPU server: WeMM-Embedding-4B index of the test videos and of train fold 0 (about 7 s per clip in
-  bfloat16), to replace the 2B index in the fused first stage if it retrieves better.
+**WeMM-Embedding-4B first stage (`e1-charades-fig-wemm-emb-4b-*`).** Same windows and frames as the 2B index, built
+on the CPU server in 14.7 h (about 7 s per clip, 0.35 s per query). Test: VCMR 0.5 r1 / r5 / r10 / r100
+22.88 / 44.30 / 52.88 / 74.92; 0.7 10.48 / 19.78 / 23.76 / 32.39; VR 37.31 / 62.47 / 71.94 / 95.08; SVMR 57.82 / 23.36.
+Against the 2B: +1.1 / +0.9 VCMR r1 and +1.3 video r1 for twice the model. Fused with the 8B multi-scale index
+(z-scored sum, equal weight), video r1 / r10 / r20: 39.68 / 74.92 / 82.69 (2B + 8B: 38.74 / 73.74 / 82.39);
+4B + 2B: 38.36 / 72.31 / 81.42, so two WeMM sizes add less than WeMM plus the Qwen embedder.
+
+- Running on the CPU server: the 4B index of train fold 0, needed to refit the chooser on 4B + 8B candidates.
 
 **Novelty check:** `docs/NOVELTY.md`.
 
