@@ -31,9 +31,9 @@ def main():
     ap.add_argument("--bank-qemb", default=None, help="query bank for hubness correction (RELAY): npz of query embeddings")
     ap.add_argument("--bank-k", type=int, default=20)
     ap.add_argument("--bank-alpha", type=float, default=0.75)
-    ap.add_argument("--fuse-config", default=None, help="second index (its config) whose video scores are added")
-    ap.add_argument("--fuse-qemb", default=None, help="query embeddings for the second index")
-    ap.add_argument("--fuse-weight", type=float, default=1.0, help="weight of the second index in the z-scored sum")
+    ap.add_argument("--fuse-config", nargs="*", default=None, help="further indexes (their configs) whose video scores are added")
+    ap.add_argument("--fuse-qemb", nargs="*", default=None, help="query embeddings for those indexes, same order")
+    ap.add_argument("--fuse-weight", type=float, nargs="*", default=None, help="weights of those indexes in the z-scored sum (default 1.0 each)")
     ap.add_argument("--tag", default="")
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -48,15 +48,16 @@ def main():
         B = wi.video_scores(np.load(args.bank_qemb)["emb"])
         S = S - args.bank_alpha * np.sort(B, axis=0)[-args.bank_k:].mean(0)
     if args.fuse_config:  # z-score each query's video scores per index, then add; windows still come from the first index
-        cfg2 = load_config(args.fuse_config)
-        z2 = np.load(args.fuse_qemb)
-        assert [str(x) for x in z2["qids"]] == [q.qid for q in queries], "second query embeddings do not match"
-        wi2 = WindowIndex.from_clips(EmbeddingStore.load(index_dir(cfg2)))
-        S2 = wi2.video_scores(z2["emb"])
-        col = {v: i for i, v in enumerate(wi2.video_ids)}
-        S2 = S2[:, [col[v] for v in wi.video_ids]]
         zs = lambda M: (M - M.mean(1, keepdims=True)) / M.std(1, keepdims=True)
-        S = zs(S) + args.fuse_weight * zs(S2)
+        S = zs(S)
+        weights = args.fuse_weight or [1.0] * len(args.fuse_config)
+        for c2, q2, w2 in zip(args.fuse_config, args.fuse_qemb, weights):
+            z2 = np.load(q2)
+            assert [str(x) for x in z2["qids"]] == [q.qid for q in queries], "fused query embeddings do not match"
+            wi2 = WindowIndex.from_clips(EmbeddingStore.load(index_dir(load_config(c2))))
+            S2 = wi2.video_scores(z2["emb"])
+            col = {v: i for i, v in enumerate(wi2.video_ids)}
+            S = S + w2 * zs(S2[:, [col[v] for v in wi.video_ids]])
     order = np.argsort(-S, axis=1)[:, :args.top_videos]
     run = Path(cfg["paths"]["experiments_root"]) / f'{cfg["run_name"]}-videocands{"-" + args.tag if args.tag else ""}-{time.strftime("%Y%m%d-%H%M%S")}'
     run.mkdir(parents=True)

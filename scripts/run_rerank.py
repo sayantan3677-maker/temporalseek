@@ -50,6 +50,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("config")
     ap.add_argument("--max-queries", type=int, default=None, help="debug only")
+    ap.add_argument("--preds", default=None, help="rerank the moments of this candidates file (jsonl with qid, pred) instead of the config's first stage")
+    ap.add_argument("--top-n", type=int, default=None, help="overrides rerank.top_n")
+    ap.add_argument("--tag", default="")
     args = ap.parse_args()
     cfg = load_config(args.config)
     ds, sc, rc = cfg["dataset"], cfg["search"], cfg["rerank"]
@@ -63,14 +66,20 @@ def main():
     var = next(v for v in sc["variants"] if v["name"] == rc["variant"])
     widx = (WindowIndex.from_frames(store, var["window_lengths"], var.get("stride_ratio", 0.5))
             if store.manifest["granularity"] == "frame" else WindowIndex.from_clips(store, var.get("window_lengths")))
-    encoder = build_encoder(cfg["model"])
-    first = widx.search(encoder.encode_text([q.text for q in queries]), sc["topk_windows"], sc["topk_moments"], sc["nms_thr"])
-    del encoder
+    if args.preds:
+        P = {r["qid"]: r["pred"] for r in map(json.loads, open(args.preds))}
+        queries = [q for q in queries if q.qid in P]
+        gts = [(q.video_id, q.start_s, q.end_s) for q in queries]
+        first = [[Moment(m[0], m[1], m[2], m[3]) for m in P[q.qid]] for q in queries]
+    else:
+        encoder = build_encoder(cfg["model"])
+        first = widx.search(encoder.encode_text([q.text for q in queries]), sc["topk_windows"], sc["topk_moments"], sc["nms_thr"])
+        del encoder
     torch.cuda.empty_cache()
     base, _ = moment_metrics(first, gts)
 
     # Frames of every video that appears in some query's top_n (decoded once, kept in RAM)
-    top_n = rc["top_n"]
+    top_n = args.top_n or rc["top_n"]
     need = sorted({m.video_id for p in first for m in p[:top_n]})
     uri = {r["video_id"]: r["media_uri"] for r in store.videos}
     cache = {}
@@ -124,14 +133,14 @@ def main():
            "rerank_gpu_s_per_query": {"mean": float(np.mean(lat)), "p50": float(np.percentile(lat, 50)),
                                       "p95": float(np.percentile(lat, 95))},
            "peak_vram_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2) if torch.cuda.is_available() else None}
-    run_dir = Path(cfg["paths"]["experiments_root"]) / f'{cfg["run_name"]}-{time.strftime("%Y%m%d-%H%M%S")}'
+    run_dir = Path(cfg["paths"]["experiments_root"]) / f'{cfg["run_name"]}{"-" + args.tag if args.tag else ""}-{time.strftime("%Y%m%d-%H%M%S")}'
     run_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy(cfg["_config_path"], run_dir / "config.yaml")
     (run_dir / "metrics.json").write_text(json.dumps(res, indent=2))
     with open(run_dir / "predictions-reranked.jsonl", "w") as f:
         for q, p, r5, r7 in zip(queries, reranked, ranks["0.5"], ranks["0.7"]):
             f.write(json.dumps({"qid": q.qid, "video_id": q.video_id, "gt": [q.start_s, q.end_s], "rank_iou0.5": int(r5),
-                                "rank_iou0.7": int(r7), "pred": [[m.video_id, m.start_s, m.end_s, round(m.score, 5)] for m in p[:20]]}) + "\n")
+                                "rank_iou0.7": int(r7), "pred": [[m.video_id, m.start_s, m.end_s, round(m.score, 5)] for m in p[:max(20, top_n)]]}) + "\n")
     for name, t in (("first-stage", base), ("reranked", after)):
         print(f"[{name}] VCMR 0.5: " + " ".join(f"{t['0.5'][f'r{k}']:.2f}" for k in (1, 5, 10, 100))
               + " | 0.7: " + " ".join(f"{t['0.7'][f'r{k}']:.2f}" for k in (1, 5, 10, 100)))
