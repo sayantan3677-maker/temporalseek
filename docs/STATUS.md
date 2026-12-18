@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-17 10:05 UTC
+Last updated: 2026-12-18 01:30 UTC
 
 ## Where things are
 
@@ -358,7 +358,15 @@ Against the 2B: +1.1 / +0.9 VCMR r1 and +1.3 video r1 for twice the model. Fused
 (z-scored sum, equal weight), video r1 / r10 / r20: 39.68 / 74.92 / 82.69 (2B + 8B: 38.74 / 73.74 / 82.39);
 4B + 2B: 38.36 / 72.31 / 81.42, so two WeMM sizes add less than WeMM plus the Qwen embedder.
 
-- Running on the CPU server: the 4B index of train fold 0, needed to refit the chooser on 4B + 8B candidates.
+- Train fold 0 with the 4B: VCMR r1 24.54 / 10.52, VR r1 40.20, r10 73.05 (2B: 23.71 / 10.56, 39.43, 71.74).
+- Full pipeline on 4B + 8B candidates with the combined chooser
+  (`e4e6-final-wemm4b-emb8b-rerank8b-flash-groundthink-*`): test top-1 video 48.09 [46.5, 49.8], VCMR r1
+  32.82 [31.4, 34.3] / 22.50 [21.2, 23.8], r5 51.53 / 34.60, r10 60.91 / 41.59. That is the same as the 2B + 8B
+  version (47.85, 32.85 / 22.82) inside the intervals: the 4B's extra point of first-stage recall does not reach
+  the final answer. The 2B stays in the recipe; hosted cost of this check under 1 USD.
+- Reading: candidate depth (top 20) and a larger embedder of the same family both leave the result where it is.
+  What limits it now is choosing among look-alike videos and the queries whose video is not retrieved at all
+  (about 25%), which points at training on the target domain rather than at larger off-the-shelf models.
 
 **Novelty check:** `docs/NOVELTY.md`.
 
