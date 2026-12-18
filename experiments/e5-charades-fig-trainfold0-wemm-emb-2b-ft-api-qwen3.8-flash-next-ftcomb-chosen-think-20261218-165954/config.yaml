@@ -1,0 +1,39 @@
+# WeMM-Embedding-2B index of train fold 0 (for fitting the video chooser). Built on CPU.
+run_name: e5-charades-fig-trainfold0-wemm-emb-2b-ft
+
+paths:
+  anno_root: /root/ext/VERIFIED/fine-grained-anno
+  video_root: /root/data/charades/Charades_v1_480
+  index_root: /root/indexes
+  experiments_root: experiments
+
+dataset:
+  name: charades-fig
+  split: train
+  fold: {n_videos: 1334, seed: 0, index: 0}
+  query_field: fig_desc
+
+model:
+  name: wemm-emb-2b-ft
+  type: wemm
+  args:
+    model_id: /root/models/ft/wemm-2b-charades-fig
+    batch_size: 16
+    dtype: bfloat16
+    frame_max_pixels: 200704         # 448*448 per frame
+
+index:
+  fps: 1.0
+  max_side: 448
+  decode_workers: 16
+  torch_threads: 8
+  window_lengths: [10]
+  stride_ratio: 0.5
+
+search:
+  topk_windows: 1000
+  topk_moments: 100
+  nms_thr: 0.5
+  latency_queries: 200
+  variants:
+    - {name: w10_s5, window_lengths: [10]}

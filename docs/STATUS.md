@@ -1,22 +1,25 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-18 01:30 UTC
+Last updated: 2026-12-18 17:30 UTC
 
 ## Where things are
 
-- **Running on a Vultr CPU server (8 vCPU, 64 GB, no GPU).** The stages after retrieval now call a hosted model
-  (Vultr Serverless Inference, `qwen3.8-27b` or `qwen3.8-flash-next`) instead of a local GPU model. First-stage indexes and 8B reranker scores
-  are the ones saved on 2026-12-11; no new visual embeddings can be made without a GPU.
+- **Running on the AMD MI300X machine again (192 GB GPU, 20 cores) since 2026-12-18 12:45 UTC, for a 15-hour window.**
+  Everything from the Vultr CPU server (API response cache, indexes, query embeddings, predictions, logs) was copied
+  here and the CPU server was deleted (a snapshot is kept). Generation steps still call the hosted model
+  (Vultr Serverless Inference, `qwen3.8-flash-next`); embedding, reranking and fine-tuning run locally.
+- **Current best, Charades-FIG test: VCMR R@1 34.70 / 23.87 (IoU 0.5 / 0.7), top-1 video 50.73%**, with a WeMM-2B embedder
+  fine-tuned on the training split (see "GPU phase" below). Before fine-tuning: 32.85 / 22.82.
 - Repo: private GitHub `sayantan3677-maker/temporalseek` (branch `main`): all code, configs, metrics and this file.
-- Artifacts not in git are attached to the private release `artifacts-2026-12-11` (saved scores, logs, 8 indexes).
-  The hosted-model outputs of 2026-12-12/13 (API response cache, per-run predictions) are on the server only until the
-  next release upload.
-- Hosted-model spend so far: about 245 USD at list prices (upper bound; cached input is billed lower) (provider usage endpoint is the source of truth; the local ledger
-  `/root/logs/api_usage.jsonl` misses requests that timed out). Budget cap: 300 USD.
-- Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-cpu` (Python 3.12, CPU torch), videos
-  `/root/data/charades/Charades_v1_480`, annotations `/root/ext/VERIFIED`, indexes `/root/indexes`, frame cache
-  `/root/cache/frames`, API response cache `/root/cache/api`, saved query embeddings `/root/cache/qemb`.
+- Artifacts not in git are attached to the private releases `artifacts-2026-12-11` and `artifacts-2026-12-13`.
+  The fine-tuned weights, the new indexes and the predictions of 2026-12-18 are on the GPU machine only until the next upload.
+- Hosted-model spend so far: about 247 USD at list prices (upper bound; cached input is billed lower; the provider usage
+  endpoint is the source of truth). Budget cap: 300 USD. Reruns on changed candidate lists are cheap because every
+  response is cached per (query, video, frame rate): the full rerun below cost about 1.1 USD.
+- Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-gpu` (Python 3.12, torch 2.15 ROCm), videos
+  `/root/data/charades/Charades_v1_480` and `/root/data/didemo/videos`, annotations `/root/ext/VERIFIED`, indexes
+  `/root/indexes`, fine-tuned models `/root/models/ft`, API response cache `/root/cache/api`, query embeddings `/root/cache/qemb`.
 
 ## Roadmap state (blueprint section 10)
 
@@ -51,6 +54,57 @@ Benchmark: Charades-FIG test, 1,334 videos, 3,720 fine-grained queries. Percenta
 | CONQUER | 1.21 | 5.46 | 14.22 | 0.65 | 2.80 | 14.11 | VERIFIED paper, Table 4 (trained) |
 | SQuiDNet | 2.61 | 11.59 | 18.12 | 0.94 | 11.67 | 44.01 | VERIFIED paper, Table 4 (trained) |
 | **E0 SigLIP2-base frames, 10 s windows (ours, zero-shot)** | **6.75** | **22.47** | **48.28** | **3.25** | **15.67** | **42.69** | our run `e0-charades-fig-siglip2-base-20261210-195717` |
+
+### GPU phase (2026-12-18): larger embedder, fine-tuned embedder, three-index fusion
+
+All fitting is on Charades-FIG train; test is touched once per frozen recipe. 10 s windows, 5 s stride, as before.
+
+**First stage alone**
+
+| Embedder | test VCMR R@1 0.5 / 0.7 | test VR r1 / r10 | train-fold VR r1 |
+|---|---|---|---|
+| WeMM-Embedding-2B | 21.83 / 9.60 | 35.97 / 69.62 | 39.43 |
+| WeMM-Embedding-4B | 22.88 / 10.48 | 37.31 / 71.94 | 40.20 |
+| WeMM-Embedding-9B | 23.95 / 10.86 | 38.74 / 73.44 | 42.16 |
+| **WeMM-Embedding-2B, fine-tuned** | **26.24 / 10.97** | **42.50 / 76.24** | **44.66** |
+
+Fine-tuning (`scripts/finetune_embedder.py`): LoRA rank 16 on the attention projections (1.47 M trainable weights),
+InfoNCE at temperature 0.03, 9,291 training queries on 4,004 videos, batch 32, 435 steps (1.5 epochs), about 2.5 hours.
+Positive: the grid window that overlaps the annotated moment most. Negatives: the other windows in the batch plus one
+window of the same video that does not overlap the moment. The 1,334 videos of train fold 0 are held out of
+fine-tuning, because the video chooser, the boundary margin and the calibration are fitted on them; test videos are never read.
+A 2B model tuned on the target domain beats the untuned 9B model by 3.8 points of VR r1.
+The tuned weights are derived from Charades (non-commercial licence): research evaluation only, not for release.
+
+**Fused candidates** (z-scored sum of video scores; weights picked on the train fold)
+
+| Indexes | train-fold r1 / r10 | test r1 / r10 |
+|---|---|---|
+| WeMM-2B + Qwen 8B (previous recipe) | 41.80 / 74.88 | 38.74 / 73.74 |
+| tuned 2B only | 44.82 / 78.86 | 42.45 / 76.37 |
+| tuned 2B + Qwen 8B | 46.10 / 78.79 | 42.58 / 77.37 |
+| tuned 2B + WeMM-9B | 48.22 / 80.21 | 43.74 / 78.39 |
+| tuned 2B + Qwen 8B + WeMM-9B, equal weights | 47.71 / 79.60 | 43.68 / 78.15 |
+| **tuned 2B (1.0) + Qwen 8B (0.5) + WeMM-9B (0.5)** | **48.28 / 80.59** | **44.54 / 78.63** |
+
+**Full pipeline on the last row** (verification of 10 candidates at 1 fps, combined chooser, reasoning grounder at 2 fps,
+margin 2.0 / 2.0, all fitted on the train fold; run `e4e6-final-ft2b-8b-9b-rerank8b-flash-groundthink-20261218-170440`)
+
+| | top-1 video | VCMR R@1 0.5 | 0.7 | R@5 0.5 / 0.7 | R@10 0.5 / 0.7 |
+|---|---|---|---|---|---|
+| previous best (untuned 2B + 8B) | 47.85 | 32.85 | 22.82 | 50.83 / 34.70 | 60.24 / 41.80 |
+| **tuned 2B + 8B + 9B, test** | **50.73** [49.1, 52.5] | **34.70** [33.2, 36.2] | **23.87** [22.5, 25.2] | 53.63 / 36.51 | 63.84 / 44.06 |
+| same, train fold (cross-fit, 1,200 queries) | 51.67 | 34.17 | 24.33 | 54.08 / 38.50 | 63.50 / 44.92 |
+
+- The chooser lifts top-1 video from 44.54 (search) to 50.73; with the reranker and second-pass features it is +1.72
+  over the fused-score chooser (CI +1.08 .. +2.39). The reranker scores used here are the ones saved for the 8B
+  embedder's top 20, so they cover only part of the new candidates; a reranker pass over the new candidates is running.
+- Calibration of the final answer (IoU 0.5): AUROC 0.762, ECE 0.027.
+- In-video localisation is unchanged (SVMR 70.03 / 48.76 with the margin): the gain is all from finding the right video.
+- Cost of this rerun: about 1.1 USD of hosted calls (2,562 paid calls, 53,000 served from the cache).
+
+Still running in this window: fine-tuning WeMM-9B with the same recipe, the 8B reranker on the new candidates,
+and the DiDeMo-FIG indexes (Qwen 8B, WeMM-9B, tuned 2B) for the transfer test.
 
 ### Hosted pipeline (2026-12-13): verification, video choice, reasoning grounder, boundary margin
 
@@ -734,10 +788,11 @@ Reading:
 
 ## Next (in order)
 
-1. No further hosted runs are planned inside the 300 USD cap; about 70 USD is left as reserve.
-2. Hosted-run and RELAY-rerun predictions are backed up in the private release `artifacts-2026-12-13`; the API response cache is on the server only.
-3. Needs a GPU: second dataset (transfer of the frozen recipe), 2B-only matched-compute comparison, baseline reruns, larger WeMM embedders (4B, 9B).
-4. If retrieval stays the limit (top-1 video 46-47%): fine-tune the embedder or reranker on the training split.
+1. Fine-tuned WeMM-9B: index, fuse, rerun the pipeline if the train fold says it helps.
+2. 8B reranker over the new fused candidates (train fold and test), then refit the combined chooser.
+3. DiDeMo-FIG with the full recipe (8B + 9B + tuned 2B candidates, 8B reranker, Charades-fitted chooser and margin frozen).
+4. Upload the tuned weights, new indexes and predictions to a private release before the GPU window ends.
+5. Not planned: ActivityNet-FIG (large download, more than 100 USD of hosted calls).
 
 ## Open items
 
