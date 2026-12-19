@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-19 00:40 UTC
+Last updated: 2026-12-19 02:20 UTC
 
 ## Where things are
 
@@ -144,7 +144,21 @@ so it is used only as a feature of the chooser, where it helps: +2.77 top-1 vide
 | WeMM-9B, tuned on Charades | 44.56 / 7.58 | 72.41 / 95.07 |
 | fused: tuned 9B + tuned 2B (0.5) + 8B (0.5) | - | 73.01 / 95.54 |
 
-Tuning on Charades does not hurt on DiDeMo and helps a little. The full DiDeMo pipeline on the fused candidates is running.
+Tuning on Charades does not hurt on DiDeMo and helps a little.
+
+**DiDeMo-FIG full pipeline** (4,013 test queries; chooser, margin and calibration fitted on the Charades train fold and
+applied frozen; reranker feature from the 8B reranker on the 8B index's top 20; run `e4e6-final-didemo-ft9b-ft2b-8b-rerank8b-flash-groundthink-20261219-020805`)
+
+| | top-1 video | VCMR R@1 0.5 | 0.7 | R@5 0.5 / 0.7 | R@10 0.5 / 0.7 |
+|---|---|---|---|---|---|
+| untuned WeMM-2B candidates (2026-12-16) | 72.96 | 40.74 | 21.60 | 66.31 / 37.85 | 76.92 / 40.22 |
+| **tuned 9B + tuned 2B + 8B candidates** | **76.38** [75.0, 77.7] | **42.81** [41.3, 44.4] | **22.60** [21.3, 23.9] | 68.45 / 32.64 | 79.32 / 34.99 |
+
+- Search alone: 73.01 top-1 video; the right video is in the 10 candidates for 95.54% of queries.
+- In-video localisation is the limit here, not retrieval: SVMR R@1 54.85 / 28.98 with the margin (27.98 / 10.67 without).
+- Calibration does not transfer well: IoU 0.5 AUROC 0.703 but ECE 0.140, so the Charades-fitted confidence is over-confident on DiDeMo.
+- Hosted cost of this rerun: about 10 USD.
+
 Published DiDeMo-FIG numbers (RELAY paper, Table 1): RELAY with margin 32.44 / 16.37, VideoSearch-R1 30.2 / 19.7; our
 earlier run with untuned WeMM-2B candidates: 40.74 / 21.60.
 
@@ -830,8 +844,8 @@ Reading:
 
 ## Next (in order)
 
-1. DiDeMo-FIG full pipeline on the fused tuned candidates (running), Charades-fitted chooser and margin frozen.
-2. Upload of tuned weights, indexes, query embeddings and predictions to the private release `artifacts-2026-12-19` (running).
+1. Done: DiDeMo-FIG full pipeline on the fused tuned candidates (42.81 / 22.60).
+2. Done: tuned weights (split tar parts), indexes, query embeddings and predictions are in the private release `artifacts-2026-12-19`.
 3. Retrieval is still the limit: 19% of queries have no correct video in the 10 candidates. More fine-tuning (longer, hard negatives from the index, reranker tuning) is the obvious next lever.
 4. Not started: ActivityNet-FIG (large download, more GPU hours, more than 100 USD of hosted calls). Best published there: RELAY with margin 24.91 / 13.92.
 5. Check where the 24.46 quoted earlier for RELAY on Charades-FIG came from; the paper's Table 1 says 21.37.
