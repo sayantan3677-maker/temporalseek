@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-18 17:30 UTC
+Last updated: 2026-12-19 00:40 UTC
 
 ## Where things are
 
@@ -9,12 +9,13 @@ Last updated: 2026-12-18 17:30 UTC
   Everything from the Vultr CPU server (API response cache, indexes, query embeddings, predictions, logs) was copied
   here and the CPU server was deleted (a snapshot is kept). Generation steps still call the hosted model
   (Vultr Serverless Inference, `qwen3.8-flash-next`); embedding, reranking and fine-tuning run locally.
-- **Current best, Charades-FIG test: VCMR R@1 34.70 / 23.87 (IoU 0.5 / 0.7), top-1 video 50.73%**, with a WeMM-2B embedder
-  fine-tuned on the training split (see "GPU phase" below). Before fine-tuning: 32.85 / 22.82.
+- **Current best, Charades-FIG test: VCMR R@1 36.37 / 25.43 (IoU 0.5 / 0.7), top-1 video 53.04%**, with WeMM-9B and
+  WeMM-2B embedders fine-tuned on the training split (see "GPU phase" below). Before fine-tuning: 32.85 / 22.82.
+  Best published numbers found: RELAY with 2 s margin 21.37 / 14.84, VideoSearch-R1 13.4 / 8.2 (RELAY paper, Table 1).
 - Repo: private GitHub `sayantan3677-maker/temporalseek` (branch `main`): all code, configs, metrics and this file.
 - Artifacts not in git are attached to the private releases `artifacts-2026-12-11` and `artifacts-2026-12-13`.
   The fine-tuned weights, the new indexes and the predictions of 2026-12-18 are on the GPU machine only until the next upload.
-- Hosted-model spend so far: about 247 USD at list prices (upper bound; cached input is billed lower; the provider usage
+- Hosted-model spend so far: about 248 USD at list prices (before the DiDeMo rerun) (upper bound; cached input is billed lower; the provider usage
   endpoint is the source of truth). Budget cap: 300 USD. Reruns on changed candidate lists are cheap because every
   response is cached per (query, video, frame rate): the full rerun below cost about 1.1 USD.
 - Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-gpu` (Python 3.12, torch 2.15 ROCm), videos
@@ -103,8 +104,49 @@ margin 2.0 / 2.0, all fitted on the train fold; run `e4e6-final-ft2b-8b-9b-reran
 - In-video localisation is unchanged (SVMR 70.03 / 48.76 with the margin): the gain is all from finding the right video.
 - Cost of this rerun: about 1.1 USD of hosted calls (2,562 paid calls, 53,000 served from the cache).
 
-Still running in this window: fine-tuning WeMM-9B with the same recipe, the 8B reranker on the new candidates,
-and the DiDeMo-FIG indexes (Qwen 8B, WeMM-9B, tuned 2B) for the transfer test.
+**Fine-tuned WeMM-9B (same recipe, 435 steps, batch 32)**
+
+| Embedder | test VCMR R@1 0.5 / 0.7 | test VR r1 / r10 | train-fold VR r1 |
+|---|---|---|---|
+| WeMM-9B | 23.95 / 10.86 | 38.74 / 73.44 | 42.16 |
+| WeMM-2B, fine-tuned | 26.24 / 10.97 | 42.50 / 76.24 | 44.66 |
+| **WeMM-9B, fine-tuned** | **29.25 / 11.85** | **45.43 / 79.95** | **49.34** |
+
+Fusion picked on the train fold: tuned 9B (1.0) + tuned 2B (0.5) + Qwen 8B (0.5): train-fold r1 / r10 50.34 / 82.26,
+test 46.59 / 80.59. Variants with or without the 8B index and the untuned 9B are within 0.5 point of each other.
+
+8B reranker over the fused candidates (30 windows per query, the three best of each of 10 videos): on its own it does
+not beat the fused order at rank 1 (test VCMR R@1 26.94 against 27.85 for the fused order; R@5 51.13 against 45.94),
+so it is used only as a feature of the chooser, where it helps: +2.77 top-1 video over the fused-score chooser (CI +2.02 .. +3.49).
+
+**Full pipeline, tuned 9B + tuned 2B + 8B candidates** (run `e4e6-final-ft9b-ft2b-8b-rerank8b-flash-groundthink-20261219-002039`)
+
+| | top-1 video | VCMR R@1 0.5 | 0.7 | R@5 0.5 / 0.7 | R@10 0.5 / 0.7 |
+|---|---|---|---|---|---|
+| untuned (2B + 8B) | 47.85 | 32.85 | 22.82 | 50.83 / 34.70 | 60.24 / 41.80 |
+| tuned 2B + 8B + 9B | 50.73 | 34.70 | 23.87 | 53.63 / 36.51 | 63.84 / 44.06 |
+| **tuned 9B + tuned 2B + 8B, test** | **53.04** [51.4, 54.7] | **36.37** [34.8, 37.8] | **25.43** [24.0, 26.8] | 56.48 / 38.49 | 65.89 / 45.40 |
+| same, train fold (cross-fit, 1,200 queries) | 55.33 | 37.08 | 25.92 | 56.50 / 39.75 | 65.50 / 45.33 |
+
+- Search alone puts the right video first for 46.59% of test queries; the chooser raises that to 53.04%. The right video
+  is among the 10 candidates for 80.59%, so about 19% of queries are lost before any later stage can help.
+- Calibration (IoU 0.5): AUROC 0.768, ECE 0.025. Without the boundary margin the same run gives 21.21 / 8.44.
+- Hosted cost of this rerun: under 1 USD (cache).
+
+**DiDeMo-FIG first stage with the Charades-tuned models** (transfer, nothing fitted on DiDeMo; 10 s windows)
+
+| Embedder | VCMR R@1 0.5 / 0.7 | VR r1 / r10 |
+|---|---|---|
+| WeMM-2B | 39.07 / 6.30 | 68.78 / 93.82 |
+| WeMM-2B, tuned on Charades | 40.72 / 7.38 | 69.18 / 94.37 |
+| Qwen 8B (5/10/20 s windows) | 24.37 / 10.96 | 67.46 / 93.20 |
+| WeMM-9B | 42.79 / 6.88 | 72.29 / 94.74 |
+| WeMM-9B, tuned on Charades | 44.56 / 7.58 | 72.41 / 95.07 |
+| fused: tuned 9B + tuned 2B (0.5) + 8B (0.5) | - | 73.01 / 95.54 |
+
+Tuning on Charades does not hurt on DiDeMo and helps a little. The full DiDeMo pipeline on the fused candidates is running.
+Published DiDeMo-FIG numbers (RELAY paper, Table 1): RELAY with margin 32.44 / 16.37, VideoSearch-R1 30.2 / 19.7; our
+earlier run with untuned WeMM-2B candidates: 40.74 / 21.60.
 
 ### Hosted pipeline (2026-12-13): verification, video choice, reasoning grounder, boundary margin
 
@@ -788,11 +830,11 @@ Reading:
 
 ## Next (in order)
 
-1. Fine-tuned WeMM-9B: index, fuse, rerun the pipeline if the train fold says it helps.
-2. 8B reranker over the new fused candidates (train fold and test), then refit the combined chooser.
-3. DiDeMo-FIG with the full recipe (8B + 9B + tuned 2B candidates, 8B reranker, Charades-fitted chooser and margin frozen).
-4. Upload the tuned weights, new indexes and predictions to a private release before the GPU window ends.
-5. Not planned: ActivityNet-FIG (large download, more than 100 USD of hosted calls).
+1. DiDeMo-FIG full pipeline on the fused tuned candidates (running), Charades-fitted chooser and margin frozen.
+2. Upload of tuned weights, indexes, query embeddings and predictions to the private release `artifacts-2026-12-19` (running).
+3. Retrieval is still the limit: 19% of queries have no correct video in the 10 candidates. More fine-tuning (longer, hard negatives from the index, reranker tuning) is the obvious next lever.
+4. Not started: ActivityNet-FIG (large download, more GPU hours, more than 100 USD of hosted calls). Best published there: RELAY with margin 24.91 / 13.92.
+5. Check where the 24.46 quoted earlier for RELAY on Charades-FIG came from; the paper's Table 1 says 21.37.
 
 ## Open items
 

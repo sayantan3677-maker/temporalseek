@@ -1,5 +1,5 @@
 # Transfer test: WeMM-Embedding-2B index of the DiDeMo-FIG test videos. Built on CPU.
-run_name: e1-didemo-fig-wemm-emb-2b
+run_name: e1-didemo-fig-wemm-emb-2b-ft
 
 paths:
   anno_root: /root/ext/VERIFIED/fine-grained-anno

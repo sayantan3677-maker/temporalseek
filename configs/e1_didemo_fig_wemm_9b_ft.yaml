@@ -1,0 +1,38 @@
+# Transfer test: WeMM-Embedding-2B index of the DiDeMo-FIG test videos. 
+run_name: e1-didemo-fig-wemm-emb-9b-ft
+
+paths:
+  anno_root: /root/ext/VERIFIED/fine-grained-anno
+  video_root: /root/data/didemo/videos
+  index_root: /root/indexes
+  experiments_root: experiments
+
+dataset:
+  name: didemo-fig
+  split: test
+  query_field: fig_desc
+
+model:
+  name: wemm-emb-9b-ft
+  type: wemm
+  args:
+    model_id: /root/models/ft/wemm-9b-charades-fig
+    batch_size: 8
+    dtype: bfloat16
+    frame_max_pixels: 200704         # 448*448 per frame
+
+index:
+  fps: 1.0
+  max_side: 448
+  decode_workers: 6
+  torch_threads: 8
+  window_lengths: [10]
+  stride_ratio: 0.5
+
+search:
+  topk_windows: 1000
+  topk_moments: 100
+  nms_thr: 0.5
+  latency_queries: 200
+  variants:
+    - {name: w10_s5, window_lengths: [10]}

@@ -1,0 +1,55 @@
+# E1 upper bound: same as the 2B config with the 8B embedding model.
+run_name: e1-didemo-fig-qwen3vl-emb-8b
+
+paths:
+  anno_root: /root/ext/VERIFIED/fine-grained-anno
+  video_root: /root/data/didemo/videos
+  index_root: /root/indexes
+  experiments_root: experiments
+
+dataset:
+  name: didemo-fig
+  split: test
+  query_field: fig_desc
+
+model:
+  name: qwen3vl-emb-8b
+  type: qwen3vl
+  args:
+    model_id: Qwen/Qwen3-VL-Embedding-8B
+    revision: 2c4565515e0f265c6511776e7193b22c0968ddc7
+    batch_size: 16
+    frame_max_pixels: 200704         # 448*448 per frame
+    query_instruction: "Retrieve the video moment that matches the description."
+
+index:
+  fps: 1.0
+  max_side: 448
+  decode_workers: 6
+  window_lengths: [5, 10, 20]
+  stride_ratio: 0.5
+
+search:
+  topk_windows: 1000
+  topk_moments: 100
+  nms_thr: 0.5
+  latency_queries: 200
+  variants:
+    - {name: w10_s5, window_lengths: [10]}
+    - {name: w5_s2.5, window_lengths: [5]}
+    - {name: w20_s10, window_lengths: [20]}
+    - {name: ms_5_10_20, window_lengths: [5, 10, 20]}
+
+rerank:                     # E3 upper bound: 8B reranker on the 8B first stage
+  variant: ms_5_10_20
+  top_n: 20
+  fps: 2.0
+  max_side: 448
+  max_frames: 16
+  decode_workers: 6
+  prep_workers: 6
+  model:
+    model_id: Qwen/Qwen3-VL-Reranker-8B
+    revision: b212dc8c91a8164aef1ea2de9c1a867611e75c04
+    batch_size: 10
+    frame_max_pixels: 200704

@@ -1,5 +1,5 @@
 # WeMM-Embedding-9B index of train fold 0 (for fitting the video chooser). Built on the MI300X.
-run_name: e5-charades-fig-trainfold0-wemm-emb-9b
+run_name: e5-charades-fig-trainfold0-wemm-emb-9b-ft
 
 paths:
   anno_root: /root/ext/VERIFIED/fine-grained-anno

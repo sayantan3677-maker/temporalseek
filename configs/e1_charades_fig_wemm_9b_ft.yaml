@@ -1,5 +1,5 @@
 # E1 with the blueprint's alternative embedder: WeMM-Embedding-2B, 10 s ordered-frame clips. Built on the MI300X.
-run_name: e1-charades-fig-wemm-emb-9b
+run_name: e1-charades-fig-wemm-emb-9b-ft
 
 paths:
   anno_root: /root/ext/VERIFIED/fine-grained-anno
