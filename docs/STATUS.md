@@ -15,7 +15,7 @@ Last updated: 2026-12-19 02:20 UTC
 - Repo: private GitHub `sayantan3677-maker/temporalseek` (branch `main`): all code, configs, metrics and this file.
 - Artifacts not in git are attached to the private releases `artifacts-2026-12-11` and `artifacts-2026-12-13`.
   The fine-tuned weights, the new indexes and the predictions of 2026-12-18 are on the GPU machine only until the next upload.
-- Hosted-model spend so far: about 248 USD at list prices (before the DiDeMo rerun) (upper bound; cached input is billed lower; the provider usage
+- Hosted-model spend so far: about 256 USD at list prices (upper bound; cached input is billed lower; the provider usage
   endpoint is the source of truth). Budget cap: 300 USD. Reruns on changed candidate lists are cheap because every
   response is cached per (query, video, frame rate): the full rerun below cost about 1.1 USD.
 - Server layout: repo `/root/temporalseek`, env `/root/venvs/ts-gpu` (Python 3.12, torch 2.15 ROCm), videos
