@@ -14,4 +14,7 @@ def build_encoder(model_cfg: dict) -> Encoder:
     if kind == "wemm":
         from .wemm import WeMMEncoder
         return WeMMEncoder(**model_cfg.get("args", {}))
+    if kind == "clipstral":
+        from .clipstral import ClipstralEncoder
+        return ClipstralEncoder(**model_cfg.get("args", {}))
     raise ValueError(f"unknown model type: {kind}")
