@@ -8,9 +8,14 @@ EventFormer (arXiv 2402.13566), VideoRAG (arXiv 2502.01549, indexing and retriev
 (README only). Not yet searched: negative-aware / open-set moment retrieval and the wider adaptive-inference
 literature; that search comes before any manuscript.
 
+**Corrected on 2026-12-31: TemporalSeek is not training-free.** Since 2026-12-18 two of its three search models (WeMM-9B and
+WeMM-2B) are fine-tuned on the Charades-FIG training split. The version of 2026-12-13, which the comparison below describes, used
+no tuned model, but its video choice, boundary margin and calibration were already fitted on training data. A second dataset
+(DiDeMo-FIG) has also been run since; current numbers for both are in `STATUS.md`.
+
 ## What each system does at query time
 
-| Step | RELAY (training-free) | VideoSearch-R1 (trained) | SCAC (training-free) | TemporalSeek (training-free) |
+| Step | RELAY (training-free) | VideoSearch-R1 (trained) | SCAC (training-free) | TemporalSeek, version of 2026-12-13 (no tuned model; small models fitted on train) |
 |---|---|---|---|---|
 | First stage | Frame embeddings (Qwen3-VL-Embedding-2B), best frame per video, query-bank hubness correction | Video embeddings at 1 fps, top-1 video per turn | BLIP caption/keyframe features per event | Multi-scale window embeddings (Qwen3-VL-Embedding-8B), top 20 windows |
 | Re-ordering | Per-video notes + one text listwise call, RRF with search | Soft query refinement (learned tokens), up to 2 turns | Mean minus variance of sub-event scores | Visual reranker (Qwen3-VL-Reranker-8B) on windows |
@@ -32,8 +37,10 @@ literature; that search comes before any manuscript.
 | RELAY, our rerun (hosted `qwen3.8-27b`) | no | 31.99 | 12.20 | 4.97 |
 | RELAY + 2 s margin, our rerun | no | 31.99 | 21.59 | 15.08 |
 | RELAY + margin + verification, our rerun | no | 35.54 | 24.14 | 16.67 |
-| TemporalSeek, no margin | no | 46.18 | 16.91 | 6.80 |
-| TemporalSeek, margin fitted on train | no | 46.18 | 31.10 | 20.62 |
+| TemporalSeek 2026-12-13, no margin | small models only | 46.18 | 16.91 | 6.80 |
+| TemporalSeek 2026-12-13, margin fitted on train | small models only | 46.18 | 31.10 | 20.62 |
+| TemporalSeek 2026-12-16, best run without tuned search models | small models only | 47.85 | 32.85 | 22.82 |
+| TemporalSeek 2026-12-19 (corrected 2026-12-30), two tuned search models | yes | 51.48 | 35.40 | 24.65 |
 
 Caveats on this table: (1) our stack uses 8B embedding and reranking models and a hosted 27B model, RELAY uses a 2B
 embedder plus a proprietary VLM, VideoSearch-R1 a 2B model: this is not a like-for-like compute comparison;
@@ -66,8 +73,9 @@ analysis says so), so the no-margin row is the fairer measure of grounding quali
    the policy is not claimed as an improvement.
 2. **"Compact models."** The best numbers use 8B and 27B models. The 2B cascade is far behind (17.39 / 6.75).
 3. **State of the art.** Protocols match (same benchmark files, same metrics) and the RELAY rerun confirms its published
-   numbers, but the other systems were not rerun and model sizes differ. "Higher than the published training-free and trained results on Charades-FIG" is the
-   strongest statement the evidence allows, and only for this one dataset.
+   numbers, but the other systems were not rerun and model sizes differ. "Higher than the published results on Charades-FIG" is the
+   strongest statement the evidence allows. It must not be combined with "training-free": the current numbers come from tuned search
+   models. The best run without them (32.85 / 22.82) is also above the published results, but uses small models fitted on train data.
 4. **Generalisation (RQ4).** No second dataset has been run.
 5. **Event constraints (RQ3)** are untested at the time of writing; SCAC already does event decomposition, so the
    idea itself is not new.

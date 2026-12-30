@@ -13,9 +13,10 @@ Last updated: 2026-12-30 15:00 UTC
   WeMM-2B embedders fine-tuned on the training split (see "GPU phase" below). Before fine-tuning: 32.85 / 22.82.
   Corrected on 2026-12-30: the 36.37 / 25.43 reported on 2026-12-19 contained a label leak (see "Correction" there).
   Best published numbers found: RELAY with 2 s margin 21.37 / 14.84, VideoSearch-R1 13.4 / 8.2 (RELAY paper, Table 1).
-- Repo: private GitHub `sayantan3677-maker/temporalseek` (branch `main`): all code, configs, metrics and this file.
-- Artifacts not in git are attached to the private releases `artifacts-2026-12-11` and `artifacts-2026-12-13`.
-  The fine-tuned weights, the new indexes and the predictions of 2026-12-18 are on the GPU machine only until the next upload.
+- Repo: public GitHub `sayantan3677-maker/temporalseek` (branch `main`; Clipstral runs and later corrections on branch `Sat`):
+  all code, configs, metrics and this file.
+- Artifacts not in git are attached to the public releases `artifacts-2026-12-11`, `artifacts-2026-12-13` and `artifacts-2026-12-19`
+  (the last one holds the fine-tuned weights, their indexes and the predictions of 2026-12-18 and 19).
 - Hosted-model spend so far: about 256 USD at list prices (upper bound; cached input is billed lower; the provider usage
   endpoint is the source of truth). Budget cap: 300 USD. Reruns on changed candidate lists are cheap because every
   response is cached per (query, video, frame rate): the full rerun below cost about 1.1 USD.
@@ -931,13 +932,13 @@ Reading:
 ## Next (in order)
 
 1. Done: DiDeMo-FIG full pipeline on the fused tuned candidates (42.81 / 22.60).
-2. Done: tuned weights (split tar parts), indexes, query embeddings and predictions are in the private release `artifacts-2026-12-19`.
+2. Done: tuned weights (split tar parts), indexes, query embeddings and predictions are in the public release `artifacts-2026-12-19`.
 3. Retrieval is still the limit: 19% of queries have no correct video in the 10 candidates. More fine-tuning (longer, hard negatives from the index, reranker tuning) is the obvious next lever.
 4. Not started: ActivityNet-FIG (large download, more GPU hours, more than 100 USD of hosted calls). Best published there: RELAY with margin 24.91 / 13.92.
 5. Check where the 24.46 quoted earlier for RELAY on Charades-FIG came from; the paper's Table 1 says 21.37.
 
 ## Open items
 
-- Backup: code and metrics are in git; saved scores, logs and indexes are in the private release `artifacts-2026-12-11`. Videos and model weights are not backed up (both can be downloaded again).
+- Backup: code and metrics are in git; saved scores, logs and indexes are in the public release `artifacts-2026-12-11`. Videos and model weights are not backed up (both can be downloaded again).
 - Charades licence is non-commercial: evaluation only, no redistribution, not for product training.
 - Novelty gate (blueprint section 2): first pass in `docs/NOVELTY.md`; the negative-aware and adaptive-inference literature is still to be searched.
