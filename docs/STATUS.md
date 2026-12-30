@@ -197,14 +197,17 @@ verification or grounding was run. Code: `temporalseek/models/clipstral.py`; run
 | Charades-FIG train fold 0 (3,117) | 19.22 [17.9, 20.6] / 37.99 / 46.36 | 8.31 / 17.48 / 21.62 | 34.94 / 67.08 | 51.17 / 21.72 |
 | DiDeMo-FIG test (4,013) | 29.98 [28.5, 31.3] / 57.61 / 68.68 | 4.24 / 10.57 / 12.78 | 59.16 / 88.21 | 48.92 / 6.58 |
 
-Clipstral minus the other untuned embedders, same queries and windows (paired bootstrap, 95% CI):
+Clipstral minus the other untuned embedders, same queries and windows (paired bootstrap, 95% CI). The Clipstral and Qwen
+indexes also hold one whole-video window for each of 156 Charades test videos of 10 to 20 s, the WeMM indexes do not. Against
+WeMM, Clipstral is therefore scored without them: 16.96 / 6.91, top-1 video 30.73. (Corrected on 2026-12-30: the two WeMM rows
+for Charades had compared different window sets, 0.05 to 0.27 points too low for Clipstral.)
 
 | Test set | Against | VCMR r1 0.5 | VCMR r1 0.7 | top-1 video |
 |---|---|---|---|---|
 | Charades-FIG | Qwen3-VL-2B | +2.47 [+1.16, +3.71] | +0.99 [+0.13, +1.88] | +4.38 [+2.88, +5.81] |
 | Charades-FIG | Qwen3-VL-8B | -0.65 [-1.91, +0.56] | -0.91 [-1.77, -0.05] | +0.03 [-1.42, +1.45] |
-| Charades-FIG | WeMM-2B | -5.13 [-6.51, -3.87] | -2.74 [-3.60, -1.88] | -5.32 [-6.77, -3.87] |
-| Charades-FIG | WeMM-9B | -7.26 [-8.63, -5.94] | -4.01 [-4.95, -3.12] | -8.09 [-9.62, -6.64] |
+| Charades-FIG | WeMM-2B | -4.87 [-6.24, -3.60] | -2.69 [-3.55, -1.85] | -5.24 [-6.69, -3.79] |
+| Charades-FIG | WeMM-9B | -6.99 [-8.36, -5.65] | -3.95 [-4.89, -3.04] | -8.01 [-9.54, -6.59] |
 | DiDeMo-FIG | Qwen3-VL-8B | -4.56 [-6.18, -2.97] | -1.15 [-1.84, -0.50] | -6.88 [-8.30, -5.48] |
 | DiDeMo-FIG | WeMM-2B | -9.10 [-10.67, -7.50] | -2.07 [-2.77, -1.37] | -9.62 [-11.06, -8.20] |
 | DiDeMo-FIG | WeMM-9B | -12.81 [-14.43, -11.19] | -2.64 [-3.36, -1.94] | -13.08 [-14.48, -11.66] |
@@ -215,14 +218,34 @@ Clipstral minus the other untuned embedders, same queries and windows (paired bo
   DiDeMo 5 s 20.21 / 12.76, 20 s 8.27 / 1.52, 5+10+20 s 21.13 / 10.17.
 - Input ablation, the model card's video setting (16 frames per window, 224 px; frame count and size change together),
   VCMR r1 0.5 / 0.7, VR r1: Charades test 16.34 / 6.91, 29.01; train fold 18.45 / 7.80, 33.69; DiDeMo 29.98 / 4.88, 58.76.
-  Top-1 video drops on Charades (test -1.64 [-2.74, -0.48], train fold -1.25 [-2.44, -0.06]); the one gain is DiDeMo at
-  IoU 0.7 (+0.65 [+0.12, +1.17]).
+  On equal windows top-1 video drops on Charades (test -1.72 [-2.82, -0.59], train fold -1.25 [-2.44, -0.06]); the one
+  gain is DiDeMo at IoU 0.7 (+0.65 [+0.12, +1.17]).
 - bf16 against fp32, checked on 3 videos and 300 queries only: cosine 0.9995 mean / 0.998 min for clips, 0.99996 mean for
   text. The effect on R@1 was not measured on a full set. The wrapper equals the official video path in fp32 (cosine 1.0000).
 - Media: SHA-256 equal to the earlier indexes for all 2,668 Charades videos and 1,001 of 1,002 DiDeMo videos. The other
   (`61633889@N00_4627328527_812ddede5f`, 5 queries) decodes fully here; the earlier copy gave 77 frames for 88 s.
 - Index build 41 / 42 / 48 min (Charades test / train fold / DiDeMo, three window lengths); query latency p50 6-7 ms, not comparable
   with the rows measured on other machines.
+
+**Fine-tuning, first short test (2026-12-30).** `scripts/finetune_clipstral.py` uses the recipe of `finetune_embedder.py` (LoRA
+rank 16, learning rate 1e-4, temperature 0.03, batch 32, one hard negative from the same video) with a gradient cache, so that
+the full batch fits on 8 GB. The test ran 80 steps instead of 435 on the 1,200 of 4,004 training videos that are on the laptop
+(2,795 queries), text and temporal towers only. Measured on train fold 0, which is held out; no test query was used. Run
+`pilot-ft-trainfold0-clipstral-1b-20261230-045248`.
+
+| Train fold 0 (3,117 queries), same 7,656 windows | zero-shot | after 80 steps | difference (95% CI) |
+|---|---|---|---|
+| VCMR r1, IoU 0.5 | 19.44 | 21.62 | +2.18 [+1.12, +3.21] |
+| VCMR r1, IoU 0.7 | 8.44 | 9.18 | +0.74 [+0.03, +1.44] |
+| top-1 video | 34.94 | 38.63 | +3.69 [+2.44, +4.88] |
+| right video in the top 10 | 67.02 | 72.47 | +5.45 [+4.33, +6.54] |
+
+- Tuning works for this model, but this is one run with one seed. WeMM-2B stays ahead on the same fold: top-1 video 39.43
+  untuned, 44.66 tuned.
+- The gain is mostly in finding the video. With the right video given, r1 at IoU 0.5 goes from 51.81 to 53.22 (+1.41 [+0.32, +2.50])
+  and at IoU 0.7 it does not change measurably (21.91 to 21.50).
+- 17.6 s per step, 24 min in total, peak VRAM 4.6 GB. A full run of 435 steps would take about 2.1 h, after downloading the other
+  2,804 training videos (about 5 GB). The adapter (15 MB) is kept on the laptop because it is derived from Charades.
 
 ### Hosted pipeline (2026-12-13): verification, video choice, reasoning grounder, boundary margin
 

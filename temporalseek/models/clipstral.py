@@ -18,7 +18,8 @@ from PIL import Image
 class ClipstralEncoder:
     def __init__(self, model_id: str = "mistralai/Mistral-Multimodal-Embed-1B", revision: str | None = None,
                  batch_size: int = 16, text_batch_size: int = 64, dtype: str | None = None,
-                 frame_size: int = 448, granularity: str = "clip", query_instruction: str | None = None):
+                 frame_size: int = 448, granularity: str = "clip", query_instruction: str | None = None,
+                 adapter: str | None = None):
         from transformers import AutoImageProcessor, AutoModel, AutoTokenizer
 
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -27,6 +28,9 @@ class ClipstralEncoder:
         self.dtype = getattr(torch, dtype)
         kw = {"revision": revision, "trust_remote_code": True}
         self.model = AutoModel.from_pretrained(model_id, dtype=self.dtype, **kw).to(self.device).eval()
+        if adapter:                             # LoRA directory written by scripts/finetune_clipstral.py
+            from peft import PeftModel
+            self.model = PeftModel.from_pretrained(self.model, adapter).merge_and_unload().eval()
         self.tokenizer = AutoTokenizer.from_pretrained(model_id, **kw)
         # keep_ratio: longest side -> frame_size, both sides rounded up to a multiple of 28
         self.processor = AutoImageProcessor.from_pretrained(model_id, size=frame_size, **kw)
