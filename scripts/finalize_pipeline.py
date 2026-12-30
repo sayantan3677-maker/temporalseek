@@ -1,8 +1,9 @@
 """Assemble the final answer: chosen video + grounded span + boundary margin, with a calibrated confidence.
 
 Usage:
-  python scripts/finalize_pipeline.py --name NAME --train-chosen J --train-ground J --test-chosen J --test-ground J
+  python scripts/finalize_pipeline.py --name NAME --train-chosen J --train-ground J [J ...] --test-chosen J --test-ground J [J ...]
         --train-index DIR --test-index DIR
+--*-ground: locator answers. Several runs of the same model and prompt can be given; the first one that looked at a video counts.
 Everything is fitted on the training fold and frozen: the margin (seconds added before the start and after the
 end of the grounded span, chosen on the ground-truth-video spans) and the confidence model
 P(final answer correct at tIoU >= t). Test numbers are computed once with those frozen values.
@@ -27,19 +28,31 @@ from temporalseek.evaluation.metrics import bootstrap_ci, moment_metrics  # noqa
 from temporalseek.retrieval.search import Moment, tiou  # noqa: E402
 
 
+def read_spans(paths):
+    G = {}
+    for r in (json.loads(line) for p in paths for line in open(p)):
+        g = G.setdefault(r["qid"], {})
+        for v, s in r["spans"].items():
+            g.setdefault(v, s)
+    return G
+
+
 def load(chosen, ground, index, verify=None):
     dur = {r["video_id"]: r["duration_s"] for r in map(json.loads, open(Path(index) / "videos.jsonl"))}
-    G = {r["qid"]: r for r in map(json.loads, open(ground))}
+    G = read_spans(ground)
     V = {r["qid"]: r for r in map(json.loads, open(verify))} if verify else {}
     out = []
     for c in map(json.loads, open(chosen)):
         g = G[c["qid"]]
         top = c["pred"][0][0]
+        vspan = {v: (x or {}).get("span") for v, x in (V.get(c["qid"], {}).get("spans") or {}).items()}
+        # a chosen video that the locator never looked at keeps its first place, with its verification span or its best window
+        span_top = (g[top] or {}).get("span") if top in g else vspan.get(top) or c["pred"][0][1:3]
         out.append({"qid": c["qid"], "gt_video": c["video_id"], "gt": c["gt"], "pred": c["pred"], "top": top, "p_video": c["p_video"],
-                    "cand_p": c["cand_p"], "span_top": (g["spans"].get(top) or {}).get("span"),
-                    "span_gt": (g["spans"].get(c["video_id"]) or {}).get("span"), "dur_top": dur[top], "dur_gt": dur[c["video_id"]],
+                    "cand_p": c["cand_p"], "span_top": span_top, "located": top in g,
+                    "span_gt": (g.get(c["video_id"]) or {}).get("span"), "dur_top": dur[top], "dur_gt": dur[c["video_id"]],
                     "order": [c["cand_videos"][i] for i in np.argsort(-np.array(c["cand_p"]), kind="stable")],
-                    "vspan": {v: (x or {}).get("span") for v, x in (V.get(c["qid"], {}).get("spans") or {}).items()}, "dur": dur})
+                    "vspan": vspan, "dur": dur})
     return out
 
 
@@ -100,8 +113,10 @@ def reliability(p, y, targets, thr=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    for a in ("name", "train-chosen", "train-ground", "test-chosen", "test-ground", "train-index", "test-index"):
+    for a in ("name", "train-chosen", "test-chosen", "train-index", "test-index"):
         ap.add_argument(f"--{a}", required=True)
+    ap.add_argument("--train-ground", required=True, nargs="+")
+    ap.add_argument("--test-ground", required=True, nargs="+")
     ap.add_argument("--train-verify", default=None)
     ap.add_argument("--test-verify", default=None)
     ap.add_argument("--experiments-root", default="experiments")
@@ -148,7 +163,8 @@ def main():
                 "top1_video_correct": float(100 * np.mean([q["top"] == q["gt_video"] for q in Q])),
                 "SVMR": {"r1@0.5": float(100 * (i >= 0.5).mean()), "r1@0.7": float(100 * (i >= 0.7).mean()), "mIoU": float(100 * i.mean()),
                          "r1@0.5_ci95": list(bootstrap_ci(i >= 0.5)), "r1@0.7_ci95": list(bootstrap_ci(i >= 0.7))},
-                "span_missing_frac_top": float(np.mean([q["span_top"] is None for q in Q]))}, hit5, hit7
+                "span_missing_frac_top": float(np.mean([q["span_top"] is None for q in Q])),
+                "never_located_frac_top": float(np.mean([not q["located"] for q in Q]))}, hit5, hit7
 
     res["train"], htr5, htr7 = block(tr, ms, me)
     res["test"], hte5, hte7 = block(te, ms, me)

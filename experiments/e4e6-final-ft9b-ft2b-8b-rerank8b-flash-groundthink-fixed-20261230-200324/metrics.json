@@ -1,0 +1,457 @@
+{
+  "name": "ft9b-ft2b-8b-rerank8b-flash-groundthink-fixed",
+  "margin_s": {
+    "before_start": 2.0,
+    "after_end": 2.0,
+    "fitted_on": "training fold, ground-truth-video spans"
+  },
+  "train_symmetric_margin_table_r1@0.5_r1@0.7_mIoU": {
+    "0": [
+      40.25,
+      15.916666666666668,
+      43.23112103259275
+    ],
+    "0.25": [
+      46.25,
+      20.25,
+      46.770555881748926
+    ],
+    "0.5": [
+      52.583333333333336,
+      23.666666666666668,
+      50.09140081504155
+    ],
+    "0.75": [
+      59.833333333333336,
+      29.416666666666668,
+      53.06427658509262
+    ],
+    "1": [
+      64.5,
+      35.083333333333336,
+      55.74008298807185
+    ],
+    "1.25": [
+      66.58333333333334,
+      41.0,
+      57.93185217198887
+    ],
+    "1.5": [
+      68.08333333333333,
+      45.33333333333333,
+      59.70185140515023
+    ],
+    "1.75": [
+      68.91666666666667,
+      47.5,
+      60.95800841034556
+    ],
+    "2": [
+      68.91666666666667,
+      49.0,
+      61.65004431428608
+    ],
+    "2.25": [
+      68.58333333333333,
+      48.41666666666667,
+      61.66803618373372
+    ],
+    "2.5": [
+      68.5,
+      47.0,
+      61.24409229316847
+    ],
+    "2.75": [
+      67.66666666666666,
+      44.583333333333336,
+      60.4841709922365
+    ],
+    "3": [
+      67.58333333333333,
+      42.583333333333336,
+      59.55178813346572
+    ],
+    "3.25": [
+      66.91666666666667,
+      38.666666666666664,
+      58.50688431418831
+    ],
+    "3.5": [
+      66.08333333333334,
+      36.333333333333336,
+      57.44798888811219
+    ],
+    "3.75": [
+      64.75,
+      33.166666666666664,
+      56.39816286716616
+    ],
+    "4": [
+      63.66666666666667,
+      30.416666666666664,
+      55.34342391550333
+    ]
+  },
+  "inputs": {
+    "name": "ft9b-ft2b-8b-rerank8b-flash-groundthink-fixed",
+    "train_chosen": "experiments/e5-videochoice-ft9b-ft2b-8b-rerank8b-flash-fixed-20261230-195800/predictions-chosen-train.jsonl",
+    "test_chosen": "experiments/e5-videochoice-ft9b-ft2b-8b-rerank8b-flash-fixed-20261230-195800/predictions-chosen-test.jsonl",
+    "train_index": "../indexes/charades-fig-train-clipstral-1b-a2bfb7c7cf",
+    "test_index": "../indexes/charades-fig-test-clipstral-1b-dc406dc482",
+    "train_ground": [
+      "experiments/e5-charades-fig-trainfold0-wemm-emb-9b-ft-api-qwen3.8-flash-next-ft9comb-chosen-think-20261219-001541/predictions-grounding.jsonl",
+      "experiments/e5-charades-fig-trainfold0-wemm-emb-9b-ft-api-qwen3.8-flash-next-dd9comb-chosen-think-20261219-015743/predictions-grounding.jsonl",
+      "experiments/e5-charades-fig-trainfold0-wemm-emb-2b-ft-api-qwen3.8-flash-next-ftcomb-chosen-think-20261218-165954/predictions-grounding.jsonl",
+      "experiments/e5-charades-fig-trainfold0-wemm-emb-4b-api-qwen3.8-flash-next-comb4b-chosen-think-20261218-012004/predictions-grounding.jsonl",
+      "experiments/e5-charades-fig-trainfold0-wemm-emb-2b-api-qwen3.8-flash-next-comb-chosen-think-20261216-182740/predictions-grounding.jsonl",
+      "experiments/e5-charades-fig-trainfold0-wemm-emb-2b-api-qwen3.8-flash-next-comb20-chosen-think-20261217-002752/predictions-grounding.jsonl",
+      "experiments/e5-charades-fig-trainfold0-wemm-emb-2b-api-qwen3.8-flash-next-fuse8b-chosen-think-20261216-013216/predictions-grounding.jsonl",
+      "experiments/e5-charades-fig-trainfold0-wemm-emb-2b-api-qwen3.8-flash-next-wemmonly-chosen-think-20261216-035618/predictions-grounding.jsonl",
+      "experiments/e5-charades-fig-trainfold0-emb8b-rerank8b-api-qwen3.8-flash-next-chosen-think-20261214-234229/predictions-grounding.jsonl"
+    ],
+    "test_ground": [
+      "experiments/e1-charades-fig-wemm-emb-9b-ft-api-qwen3.8-flash-next-ft9comb-chosen-think-20261219-002035/predictions-grounding.jsonl",
+      "experiments/e1-charades-fig-wemm-emb-2b-ft-api-qwen3.8-flash-next-ftcomb-chosen-think-20261218-170436/predictions-grounding.jsonl",
+      "experiments/e1-charades-fig-wemm-emb-4b-api-qwen3.8-flash-next-comb4b-chosen-think-20261218-012302/predictions-grounding.jsonl",
+      "experiments/e1-charades-fig-wemm-emb-2b-api-qwen3.8-flash-next-comb-chosen-think-20261216-182914/predictions-grounding.jsonl",
+      "experiments/e1-charades-fig-wemm-emb-2b-api-qwen3.8-flash-next-comb20-chosen-think-20261217-002944/predictions-grounding.jsonl",
+      "experiments/e1-charades-fig-wemm-emb-2b-api-qwen3.8-flash-next-fuse8b-chosen-think-20261216-014417/predictions-grounding.jsonl",
+      "experiments/e1-charades-fig-wemm-emb-2b-api-qwen3.8-flash-next-wemmonly-chosen-think-20261216-040432/predictions-grounding.jsonl",
+      "experiments/e1-charades-fig-qwen3vl-emb-8b-api-qwen3.8-flash-next-chosen-think-20261215-003753/predictions-grounding.jsonl"
+    ],
+    "train_verify": "experiments/e5-charades-fig-trainfold0-wemm-emb-9b-ft-verify-qwen3.8-flash-next-f9f2h8h-screen10-fps1-q1200-20261218-234725/predictions-grounding.jsonl",
+    "test_verify": "experiments/e1-charades-fig-wemm-emb-9b-ft-verify-qwen3.8-flash-next-f9f2h8h-screen10-fps1-20261219-001338/predictions-grounding.jsonl",
+    "experiments_root": "experiments"
+  },
+  "list_variant": {
+    "mv": 1.5,
+    "alt_top": true,
+    "fitted_on": "training fold, R@5"
+  },
+  "train": {
+    "n": 1200,
+    "VCMR": {
+      "0.5": {
+        "r1": 35.75,
+        "r5": 55.41666666666667,
+        "r10": 64.91666666666667,
+        "r100": 72.0,
+        "r1_ci95": [
+          33.08333333333333,
+          38.41874999999999
+        ]
+      },
+      "0.7": {
+        "r1": 25.25,
+        "r5": 39.0,
+        "r10": 44.916666666666664,
+        "r100": 50.0,
+        "r1_ci95": [
+          22.916666666666664,
+          27.750000000000004
+        ]
+      }
+    },
+    "VCMR_r1@0.5_ci95": [
+      33.08333333333333,
+      38.41874999999999
+    ],
+    "VCMR_r1@0.7_ci95": [
+      22.916666666666664,
+      27.750000000000004
+    ],
+    "top1_video_correct": 53.833333333333336,
+    "SVMR": {
+      "r1@0.5": 68.91666666666667,
+      "r1@0.7": 49.0,
+      "mIoU": 61.65004431428608,
+      "r1@0.5_ci95": [
+        66.33125,
+        71.41666666666666
+      ],
+      "r1@0.7_ci95": [
+        46.25,
+        51.66666666666667
+      ]
+    },
+    "span_missing_frac_top": 0.0,
+    "never_located_frac_top": 0.028333333333333332
+  },
+  "test": {
+    "n": 3720,
+    "VCMR": {
+      "0.5": {
+        "r1": 35.40322580645161,
+        "r5": 55.18817204301075,
+        "r10": 65.51075268817205,
+        "r100": 73.09139784946237,
+        "r1_ci95": [
+          33.950940860215056,
+          36.88172043010753
+        ]
+      },
+      "0.7": {
+        "r1": 24.6505376344086,
+        "r5": 37.39247311827957,
+        "r10": 45.026881720430104,
+        "r100": 49.73118279569893,
+        "r1_ci95": [
+          23.279569892473116,
+          26.048387096774196
+        ]
+      }
+    },
+    "VCMR_r1@0.5_ci95": [
+      33.950940860215056,
+      36.88172043010753
+    ],
+    "VCMR_r1@0.7_ci95": [
+      23.279569892473116,
+      26.048387096774196
+    ],
+    "top1_video_correct": 51.47849462365591,
+    "SVMR": {
+      "r1@0.5": 70.02688172043011,
+      "r1@0.7": 48.76344086021505,
+      "mIoU": 62.07557606777525,
+      "r1@0.5_ci95": [
+        68.57459677419355,
+        71.4247311827957
+      ],
+      "r1@0.7_ci95": [
+        47.17741935483871,
+        50.35013440860215
+      ]
+    },
+    "span_missing_frac_top": 0.0008064516129032258,
+    "never_located_frac_top": 0.05456989247311828
+  },
+  "test_no_margin": {
+    "n": 3720,
+    "VCMR": {
+      "0.5": {
+        "r1": 20.86021505376344,
+        "r5": 52.284946236559136,
+        "r10": 59.81182795698925,
+        "r100": 68.41397849462365,
+        "r1_ci95": [
+          19.596102150537632,
+          22.178091397849457
+        ]
+      },
+      "0.7": {
+        "r1": 8.333333333333332,
+        "r5": 25.591397849462368,
+        "r10": 28.897849462365592,
+        "r100": 32.204301075268816,
+        "r1_ci95": [
+          7.446236559139785,
+          9.220430107526882
+        ]
+      }
+    },
+    "VCMR_r1@0.5_ci95": [
+      19.596102150537632,
+      22.178091397849457
+    ],
+    "VCMR_r1@0.7_ci95": [
+      7.446236559139785,
+      9.220430107526882
+    ],
+    "top1_video_correct": 51.47849462365591,
+    "SVMR": {
+      "r1@0.5": 37.446236559139784,
+      "r1@0.7": 15.026881720430108,
+      "mIoU": 41.97604097428526,
+      "r1@0.5_ci95": [
+        35.88709677419355,
+        39.086693548387096
+      ],
+      "r1@0.7_ci95": [
+        13.844086021505376,
+        16.18346774193548
+      ]
+    },
+    "span_missing_frac_top": 0.0008064516129032258,
+    "never_located_frac_top": 0.05456989247311828
+  },
+  "test_single_span": {
+    "n": 3720,
+    "VCMR": {
+      "0.5": {
+        "r1": 35.43010752688172,
+        "r5": 54.22043010752689,
+        "r10": 61.747311827956985,
+        "r100": 70.34946236559139,
+        "r1_ci95": [
+          33.97782258064516,
+          36.90860215053763
+        ]
+      },
+      "0.7": {
+        "r1": 24.6505376344086,
+        "r5": 36.02150537634409,
+        "r10": 39.32795698924731,
+        "r100": 42.634408602150536,
+        "r1_ci95": [
+          23.279569892473116,
+          26.048387096774196
+        ]
+      }
+    },
+    "VCMR_r1@0.5_ci95": [
+      33.97782258064516,
+      36.90860215053763
+    ],
+    "VCMR_r1@0.7_ci95": [
+      23.279569892473116,
+      26.048387096774196
+    ],
+    "top1_video_correct": 51.47849462365591,
+    "SVMR": {
+      "r1@0.5": 70.02688172043011,
+      "r1@0.7": 48.76344086021505,
+      "mIoU": 62.07557606777525,
+      "r1@0.5_ci95": [
+        68.57459677419355,
+        71.4247311827957
+      ],
+      "r1@0.7_ci95": [
+        47.17741935483871,
+        50.35013440860215
+      ]
+    },
+    "span_missing_frac_top": 0.0008064516129032258,
+    "never_located_frac_top": 0.05456989247311828
+  },
+  "calibration": {
+    "0.5": {
+      "train": {
+        "base_rate": 0.3575,
+        "auroc": 0.7850957948234213,
+        "aurc": 0.42951511871854714,
+        "ece": 3.688600351085351e-17,
+        "brier": 0.17477695302947277,
+        "acc@cov20": 0.7458333333333333,
+        "acc@cov50": 0.5516666666666666,
+        "operating_points": {
+          "0.5": {
+            "threshold": 0.27312775330396477,
+            "coverage": 0.6475,
+            "risk": 0.5173745173745175
+          },
+          "0.4": {
+            "threshold": 0.32432432432432434,
+            "coverage": 0.43666666666666665,
+            "risk": 0.41793893129770987
+          },
+          "0.3": {
+            "threshold": 0.527027027027027,
+            "coverage": 0.31333333333333335,
+            "risk": 0.34042553191489366
+          },
+          "0.2": {
+            "threshold": 0.765625,
+            "coverage": 0.11666666666666667,
+            "risk": 0.2142857142857143
+          }
+        }
+      },
+      "test": {
+        "base_rate": 0.3540322580645161,
+        "auroc": 0.7714617990483295,
+        "aurc": 0.44914127716359536,
+        "ece": 0.020187547020125457,
+        "brier": 0.18083983651652735,
+        "acc@cov20": 0.6895161290322581,
+        "acc@cov50": 0.5376344086021505,
+        "operating_points": {
+          "0.5": {
+            "threshold": 0.27312775330396477,
+            "coverage": 0.660483870967742,
+            "risk": 0.5295075295075296
+          },
+          "0.4": {
+            "threshold": 0.32432432432432434,
+            "coverage": 0.4438172043010753,
+            "risk": 0.4300423985463355
+          },
+          "0.3": {
+            "threshold": 0.527027027027027,
+            "coverage": 0.31666666666666665,
+            "risk": 0.3641765704584041
+          },
+          "0.2": {
+            "threshold": 0.765625,
+            "coverage": 0.10134408602150538,
+            "risk": 0.2679045092838196
+          }
+        }
+      }
+    },
+    "0.7": {
+      "train": {
+        "base_rate": 0.2525,
+        "auroc": 0.7765525716451245,
+        "aurc": 0.5780383843267187,
+        "ece": 3.087807787238717e-17,
+        "brier": 0.1525237212470241,
+        "acc@cov20": 0.5666666666666667,
+        "acc@cov50": 0.4,
+        "operating_points": {
+          "0.5": {
+            "threshold": 0.26618705035971224,
+            "coverage": 0.3958333333333333,
+            "risk": 0.5494736842105263
+          },
+          "0.4": {
+            "threshold": 0.5454545454545454,
+            "coverage": 0.18333333333333332,
+            "risk": 0.43181818181818177
+          },
+          "0.3": {
+            "threshold": 0.6111111111111112,
+            "coverage": 0.06,
+            "risk": 0.38888888888888884
+          },
+          "0.2": {
+            "threshold": 0.6111111111111112,
+            "coverage": 0.06,
+            "risk": 0.38888888888888884
+          }
+        }
+      },
+      "test": {
+        "base_rate": 0.246505376344086,
+        "auroc": 0.7559444215984509,
+        "aurc": 0.601651103244242,
+        "ece": 0.02072947974416054,
+        "brier": 0.1580864370654025,
+        "acc@cov20": 0.5120967741935484,
+        "acc@cov50": 0.39086021505376345,
+        "operating_points": {
+          "0.5": {
+            "threshold": 0.26618705035971224,
+            "coverage": 0.4075268817204301,
+            "risk": 0.5738786279683377
+          },
+          "0.4": {
+            "threshold": 0.5454545454545454,
+            "coverage": 0.1639784946236559,
+            "risk": 0.4737704918032787
+          },
+          "0.3": {
+            "threshold": 0.6111111111111112,
+            "coverage": 0.04865591397849462,
+            "risk": 0.48066298342541436
+          },
+          "0.2": {
+            "threshold": 0.6111111111111112,
+            "coverage": 0.04865591397849462,
+            "risk": 0.48066298342541436
+          }
+        }
+      }
+    }
+  }
+}

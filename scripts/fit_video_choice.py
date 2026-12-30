@@ -27,6 +27,16 @@ from temporalseek.evaluation.metrics import bootstrap_ci  # noqa: E402
 FEATS = ["rank", "rr_max", "rr_gap_to_best", "n_windows", "p_yes", "p_yes_missing", "p_yes_minus_best_other"]
 
 
+def check_verified(cands, spans, qid, path):
+    """Refuse a verification file that was made for another candidate list.
+
+    The file also holds the ground-truth video (for SVMR). If some candidates have no entry, having one marks the right video."""
+    lost = [c for c in cands if c not in spans]
+    if lost:
+        raise ValueError(f"{path}: query {qid} has no entry for candidate(s) {', '.join(lost)}. The file was made for another "
+                         "candidate list, and it always holds the ground-truth video, so reading it here would leak the label.")
+
+
 def load(rerank, verify, top):
     R = {r["qid"]: r for r in map(json.loads, open(rerank))}
     V = [json.loads(l) for l in open(verify)]
@@ -34,6 +44,7 @@ def load(rerank, verify, top):
     for v in V:
         r = R[v["qid"]]
         vids = list(dict.fromkeys(p[0] for p in r["pred"]))[:top]
+        check_verified(vids, v["spans"], v["qid"], verify)
         best = max((p[3] for p in r["pred"]), default=0.0)
         py = [v["spans"].get(c, {}).get("p_yes") for c in vids]
         pyf = [0.5 if p is None else p for p in py]

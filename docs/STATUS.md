@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-29 02:00 UTC
+Last updated: 2026-12-30 15:00 UTC
 
 ## Where things are
 
@@ -9,8 +9,9 @@ Last updated: 2026-12-29 02:00 UTC
   Everything from the Vultr CPU server (API response cache, indexes, query embeddings, predictions, logs) was copied
   here and the CPU server was deleted (a snapshot is kept). Generation steps still call the hosted model
   (Vultr Serverless Inference, `qwen3.8-flash-next`); embedding, reranking and fine-tuning run locally.
-- **Current best, Charades-FIG test: VCMR R@1 36.37 / 25.43 (IoU 0.5 / 0.7), top-1 video 53.04%**, with WeMM-9B and
+- **Current best, Charades-FIG test: VCMR R@1 35.40 / 24.65 (IoU 0.5 / 0.7), top-1 video 51.48%**, with WeMM-9B and
   WeMM-2B embedders fine-tuned on the training split (see "GPU phase" below). Before fine-tuning: 32.85 / 22.82.
+  Corrected on 2026-12-30: the 36.37 / 25.43 reported on 2026-12-19 contained a label leak (see "Correction" there).
   Best published numbers found: RELAY with 2 s margin 21.37 / 14.84, VideoSearch-R1 13.4 / 8.2 (RELAY paper, Table 1).
 - Repo: private GitHub `sayantan3677-maker/temporalseek` (branch `main`): all code, configs, metrics and this file.
 - Artifacts not in git are attached to the private releases `artifacts-2026-12-11` and `artifacts-2026-12-13`.
@@ -43,7 +44,8 @@ Last updated: 2026-12-29 02:00 UTC
 - **Reranking (E3)**: Qwen3-VL-Reranker wrapper (smoke-tested on CPU, batched = unbatched scores) and `scripts/run_rerank.py` (full run needs GPU).
 - **Evaluation**: VERIFIED adapter; VCMR / SVMR `{0.5,0.7}/r{1,5,10,100}`, VR `r{1,5,10,100}`, bootstrap CI on r1, latency p50/p95.
 - **Controller (E5/E6 groundwork)**: cheap uncertainty features from first-stage rankings; logistic/isotonic calibrator; ECE, Brier, risk-coverage, AUROC.
-- **Tests**: 11 passing (timestamps, windows, NMS, RRF, metrics, annotation-leak check, calibration).
+- **Tests**: 17 passing (timestamps, windows, NMS, RRF, metrics, annotation-leak check, calibration, folds, label-leak checks of the
+  video chooser).
 
 ## Results
 
@@ -117,21 +119,42 @@ test 46.59 / 80.59. Variants with or without the 8B index and the untuned 9B are
 
 8B reranker over the fused candidates (30 windows per query, the three best of each of 10 videos): on its own it does
 not beat the fused order at rank 1 (test VCMR R@1 26.94 against 27.85 for the fused order; R@5 51.13 against 45.94),
-so it is used only as a feature of the chooser, where it helps: +2.77 top-1 video over the fused-score chooser (CI +2.02 .. +3.49).
+so it is used only as a feature of the chooser, where it helps: with the second-pass scores +1.21 top-1 video over the fused-score
+chooser (CI +0.46 .. +1.94).
 
-**Full pipeline, tuned 9B + tuned 2B + 8B candidates** (run `e4e6-final-ft9b-ft2b-8b-rerank8b-flash-groundthink-20261219-002039`)
+**Full pipeline, tuned 9B + tuned 2B + 8B candidates** (run `e4e6-final-ft9b-ft2b-8b-rerank8b-flash-groundthink-fixed-20261230-200324`)
 
 | | top-1 video | VCMR R@1 0.5 | 0.7 | R@5 0.5 / 0.7 | R@10 0.5 / 0.7 |
 |---|---|---|---|---|---|
 | untuned (2B + 8B) | 47.85 | 32.85 | 22.82 | 50.83 / 34.70 | 60.24 / 41.80 |
 | tuned 2B + 8B + 9B | 50.73 | 34.70 | 23.87 | 53.63 / 36.51 | 63.84 / 44.06 |
-| **tuned 9B + tuned 2B + 8B, test** | **53.04** [51.4, 54.7] | **36.37** [34.8, 37.8] | **25.43** [24.0, 26.8] | 56.48 / 38.49 | 65.89 / 45.40 |
-| same, train fold (cross-fit, 1,200 queries) | 55.33 | 37.08 | 25.92 | 56.50 / 39.75 | 65.50 / 45.33 |
+| **tuned 9B + tuned 2B + 8B, test** | **51.48** [49.9, 53.2] | **35.40** [34.0, 36.9] | **24.65** [23.3, 26.0] | 55.19 / 37.39 | 65.51 / 45.03 |
+| same, train fold (cross-fit, 1,200 queries) | 53.83 | 35.75 | 25.25 | 55.42 / 39.00 | 64.92 / 44.92 |
 
-- Search alone puts the right video first for 46.59% of test queries; the chooser raises that to 53.04%. The right video
+- Search alone puts the right video first for 46.59% of test queries; the chooser raises that to 51.48%. The right video
   is among the 10 candidates for 80.59%, so about 19% of queries are lost before any later stage can help.
-- Calibration (IoU 0.5): AUROC 0.768, ECE 0.025. Without the boundary margin the same run gives 21.21 / 8.44.
+- Calibration (IoU 0.5): AUROC 0.771, ECE 0.020. Without the boundary margin the same run gives 20.86 / 8.33.
 - Hosted cost of this rerun: under 1 USD (cache).
+
+**Correction (2026-12-30): label leak in the chooser of 2026-12-19.** The run above was first reported with top-1 video
+53.04, VCMR R@1 36.37 / 25.43, R@5 56.48 / 38.49 and R@10 65.89 / 45.40
+(`e4e6-final-ft9b-ft2b-8b-rerank8b-flash-groundthink-20261219-002039`). Those numbers are too high; do not use them.
+
+- Cause: the chooser read the second-pass (2 fps) P(yes) for the top 5 of the `--*-rr` list. In this run that was the new
+  reranker list, but the second pass had been run on the top 5 of the old one. Its files also hold the ground-truth video
+  (kept for SVMR). So for 378 of 3,720 test queries and 121 of 1,200 training queries, a video that was never a candidate of
+  that pass had a score, and it was the right video every time. The chooser learned this (weight of `p_yes2_missing` -0.75,
+  now +0.10).
+- Size: the leak added 1.56 points to top-1 video (CI 0.91 .. 2.20) and 0.97 (0.43 .. 1.53) / 0.78 (0.32 .. 1.24) to VCMR
+  R@1. Over the previous run (50.73, 34.70 / 23.87) the corrected one keeps +0.75 top-1 video (-0.08 .. +1.56) and
+  +0.70 (0.00 .. +1.40) / +0.78 (+0.22 .. +1.37) R@1.
+- Fix: `--train-verify2-list` and `--test-verify2-list` name the list the second pass was run on. Both chooser scripts now stop
+  if a candidate has no entry in the verification file it is read from (`tests/test_video_choice.py`). Of the 12 chooser runs
+  so far, only this one breaks that rule. The other four runs with second-pass scores and the DiDeMo run below were repeated
+  with the fixed script and give the same numbers.
+- No hosted calls were made. 477 of the chosen test videos had no locator answer in the original file; 274 of them were found in
+  earlier runs of the same model and prompt (`finalize_pipeline.py` now accepts several `--*-ground` files), and the other
+  203 keep their verification span. All 477 are wrong videos, so R@1 is exact. R@5 / R@10 could be up to 0.11 lower.
 
 **DiDeMo-FIG first stage with the Charades-tuned models** (transfer, nothing fitted on DiDeMo; 10 s windows)
 
@@ -494,7 +517,8 @@ no new hosted calls (under 0.2 USD).
 - A first version of this script scored 55.0 top-1: the verification files also hold the ground-truth video's span
   (kept for SVMR), and a "second verification present" feature leaked the label for videos outside the reranker's
   top 5. The second-pass P(yes) is now read only for the reranker's top videos (`--top2`). The earlier choosers
-  never read outside their own candidate list, so they are not affected.
+  never read outside their own candidate list, so they are not affected. This guard was not enough for the run of
+  2026-12-19, see "Correction" in the GPU phase section.
 - Screening 20 fused candidates instead of 10 (`e4e6-final-wemm2b-emb8b-rerank8b-flash-screen20-groundthink-*`)
   does not help: the right video is among the candidates for 82.39% of test queries instead of 73.74%, but the
   chooser ends at top-1 47.77 and VCMR 32.82 / 22.77 (10 candidates: 47.85, 32.85 / 22.82). The extra videos sit at
