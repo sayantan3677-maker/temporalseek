@@ -28,12 +28,13 @@ def main():
     ap.add_argument("--qemb", required=True)
     ap.add_argument("--top-videos", type=int, default=20)
     ap.add_argument("--windows-per-video", type=int, default=3)
-    ap.add_argument("--bank-qemb", default=None, help="query bank for hubness correction (RELAY): npz of query embeddings")
+    ap.add_argument("--bank-qemb", default=None, help="query bank for hubness correction (RELAY): npz of query embeddings (embed_queries.py --bank)")
     ap.add_argument("--bank-k", type=int, default=20)
     ap.add_argument("--bank-alpha", type=float, default=0.75)
     ap.add_argument("--fuse-config", nargs="*", default=None, help="further indexes (their configs) whose video scores are added")
     ap.add_argument("--fuse-qemb", nargs="*", default=None, help="query embeddings for those indexes, same order")
     ap.add_argument("--fuse-weight", type=float, nargs="*", default=None, help="weights of those indexes in the z-scored sum (default 1.0 each)")
+    ap.add_argument("--fuse-bank-qemb", nargs="*", default=None, help="query banks for those indexes, same order; - for no correction")
     ap.add_argument("--tag", default="")
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -44,18 +45,25 @@ def main():
     Q = z["emb"]
     wi = WindowIndex.from_clips(EmbeddingStore.load(index_dir(cfg)))
     S = wi.video_scores(Q)
-    if args.bank_qemb:  # s~(q, v) = s(q, v) - alpha * mean of the top-k bank similarities of video v
-        B = wi.video_scores(np.load(args.bank_qemb)["emb"])
-        S = S - args.bank_alpha * np.sort(B, axis=0)[-args.bank_k:].mean(0)
+
+    def bank_offset(index: WindowIndex, path: str) -> np.ndarray:  # s~(q, v) = s(q, v) - alpha * mean of the top-k bank similarities of video v
+        return args.bank_alpha * np.sort(index.video_scores(np.load(path)["emb"]), axis=0)[-args.bank_k:].mean(0)
+
+    if args.bank_qemb:
+        S = S - bank_offset(wi, args.bank_qemb)
     if args.fuse_config:  # z-score each query's video scores per index, then add; windows still come from the first index
         zs = lambda M: (M - M.mean(1, keepdims=True)) / M.std(1, keepdims=True)
         S = zs(S)
         weights = args.fuse_weight or [1.0] * len(args.fuse_config)
-        for c2, q2, w2 in zip(args.fuse_config, args.fuse_qemb, weights):
+        banks = args.fuse_bank_qemb or ["-"] * len(args.fuse_config)
+        assert len(args.fuse_config) == len(args.fuse_qemb) == len(weights) == len(banks), "one entry per fused index"
+        for c2, q2, w2, b2 in zip(args.fuse_config, args.fuse_qemb, weights, banks):
             z2 = np.load(q2)
             assert [str(x) for x in z2["qids"]] == [q.qid for q in queries], "fused query embeddings do not match"
             wi2 = WindowIndex.from_clips(EmbeddingStore.load(index_dir(load_config(c2))))
             S2 = wi2.video_scores(z2["emb"])
+            if b2 != "-":
+                S2 = S2 - bank_offset(wi2, b2)
             col = {v: i for i, v in enumerate(wi2.video_ids)}
             S = S + w2 * zs(S2[:, [col[v] for v in wi.video_ids]])
     order = np.argsort(-S, axis=1)[:, :args.top_videos]
@@ -76,7 +84,8 @@ def main():
             for k in hits:
                 hits[k] += q.video_id in vids[:k]
             f.write(json.dumps({"qid": q.qid, "video_id": q.video_id, "gt": [q.start_s, q.end_s], "pred": pred}) + "\n")
-    res = {"n_queries": len(queries), "top_videos": args.top_videos, "bank": args.bank_qemb, "bank_k": args.bank_k, "bank_alpha": args.bank_alpha, "video_recall": {f"r{k}": 100 * h / len(queries) for k, h in hits.items()}}
+    res = {"n_queries": len(queries), "top_videos": args.top_videos, "bank": args.bank_qemb, "bank_k": args.bank_k, "bank_alpha": args.bank_alpha,
+           "fused": [{"config": c, "weight": w, "bank": b} for c, w, b in zip(args.fuse_config, weights, banks)] if args.fuse_config else [], "video_recall": {f"r{k}": 100 * h / len(queries) for k, h in hits.items()}}
     (run / "metrics.json").write_text(json.dumps(res, indent=2))
     print(res, "\nwrote", run)
 

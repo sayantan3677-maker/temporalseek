@@ -28,10 +28,11 @@ from temporalseek.models import build_encoder  # noqa: E402
 
 class VideoDataset(Dataset):
     """Decoding runs in worker processes; failures are returned, not raised, so one corrupt
-    file cannot kill a long indexing job."""
+    file cannot kill a long indexing job. `prep` (optional) turns the frames into model inputs here, so that
+    the GPU does not wait for it."""
 
-    def __init__(self, items: list[tuple[str, Path]], fps: float, max_side: int | None):
-        self.items, self.fps, self.max_side = items, fps, max_side
+    def __init__(self, items: list[tuple[str, Path]], fps: float, max_side: int | None, prep=None):
+        self.items, self.fps, self.max_side, self.prep = items, fps, max_side, prep
 
     def __len__(self):
         return len(self.items)
@@ -46,9 +47,21 @@ class VideoDataset(Dataset):
             if not meta["duration_s"]:
                 meta["duration_s"] = pts[-1]
             meta["sha256"] = sha256_file(path)
+            if self.prep:
+                frames = self.prep(frames)
             return {"video_id": vid, "path": str(path), "meta": meta, "pts": pts, "frames": frames}
         except Exception as e:  # noqa: BLE001
             return {"video_id": vid, "path": str(path), "error": f"{type(e).__name__}: {e}"}
+
+
+def one_thread(_):
+    """The workers already run in parallel; more threads in each of them only slow the machine down."""
+    torch.set_num_threads(1)
+    try:
+        import cv2
+        cv2.setNumThreads(1)
+    except ImportError:
+        pass
 
 
 def main():
@@ -74,8 +87,10 @@ def main():
 
     torch.set_num_threads(ix.get("torch_threads", torch.get_num_threads()))
     encoder = build_encoder(cfg["model"])
-    loader = DataLoader(VideoDataset(todo, ix["fps"], ix.get("max_side")), batch_size=None, shuffle=False,
-                        num_workers=ix.get("decode_workers", 4), prefetch_factor=2 if ix.get("decode_workers", 4) else None)
+    workers = ix.get("decode_workers", 4)
+    data = VideoDataset(todo, ix["fps"], ix.get("max_side"), getattr(encoder, "preprocess", None) if workers else None)
+    loader = DataLoader(data, batch_size=None, shuffle=False, num_workers=workers, prefetch_factor=2 if workers else None,
+                        worker_init_fn=one_thread if workers else None)
     failed, n_rows, t0 = [], 0, time.time()
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()

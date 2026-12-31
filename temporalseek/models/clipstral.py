@@ -9,10 +9,16 @@ reused; only the temporal encoder runs per window. This is the same computation 
 """
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 import torch
 import torch.nn.functional as F
 from PIL import Image
+
+
+def _to_pixels(processor, frames: list) -> list[torch.Tensor]:
+    return processor(frames)["pixel_values"]
 
 
 class ClipstralEncoder:
@@ -26,6 +32,8 @@ class ClipstralEncoder:
         if dtype is None:
             dtype = "bfloat16" if self.device == "cuda" else "float32"
         self.dtype = getattr(torch, dtype)
+        if self.dtype == torch.float32:         # cuDNN convolutions use TF32 (10-bit mantissa) unless told not to
+            torch.backends.cudnn.allow_tf32 = torch.backends.cuda.matmul.allow_tf32 = False
         kw = {"revision": revision, "trust_remote_code": True}
         self.model = AutoModel.from_pretrained(model_id, dtype=self.dtype, **kw).to(self.device).eval()
         if adapter:                             # LoRA directory written by scripts/finetune_clipstral.py
@@ -34,6 +42,7 @@ class ClipstralEncoder:
         self.tokenizer = AutoTokenizer.from_pretrained(model_id, **kw)
         # keep_ratio: longest side -> frame_size, both sides rounded up to a multiple of 28
         self.processor = AutoImageProcessor.from_pretrained(model_id, size=frame_size, **kw)
+        self.preprocess = partial(_to_pixels, self.processor)  # frames -> model inputs; build_index.py runs it in its workers
         self.model_id = model_id
         self.revision = revision or getattr(self.model.config, "_commit_hash", None)
         self.batch_size = batch_size            # frames per ViT batch
@@ -51,8 +60,8 @@ class ClipstralEncoder:
             out.append(self.model.get_text_features(tok.input_ids, tok.attention_mask).cpu().numpy())
         return np.concatenate(out).astype(np.float32)
 
-    def _pixels(self, frames: list[Image.Image]) -> list[torch.Tensor]:
-        return self.processor(frames)["pixel_values"]
+    def _pixels(self, frames: list[Image.Image] | list[torch.Tensor]) -> list[torch.Tensor]:
+        return frames if torch.is_tensor(frames[0]) else self.preprocess(frames)
 
     def _frame_tokens(self, frames: list[Image.Image]) -> list[tuple[torch.Tensor, int, int]]:
         """ViT tokens of each frame, in input order: (tokens, grid_h, grid_w)."""
