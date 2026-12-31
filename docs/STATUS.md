@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-31 00:10 UTC
+Last updated: 2026-12-31 15:56 UTC
 
 ## Where things are
 
@@ -250,25 +250,31 @@ the full batch fits on 8 GB. The test ran 80 steps instead of 435 on the 1,200 o
 - 17.6 s per step, 24 min in total, peak VRAM 4.6 GB. A full run of 435 steps would take about 2.1 h, after downloading the other
   2,804 training videos (about 5 GB); done on 2026-12-31, see the second round below. The adapter (15 MB) is kept on the laptop because it is derived from Charades.
 
-### Clipstral, second round (2026-12-31): fp32, hub correction, full fine-tuning, fusion
+### Clipstral, second round (2026-12-31): fp32, hub correction, 16 frames, full fine-tuning, fusion
 
-Question: Clipstral was expected to do better; is bf16 the reason? Answer: no. Fine-tuning and a correction for hub videos help.
+Question: Clipstral was expected to do better; is bf16 the reason? Answer: no. Fine-tuning and a correction for hub videos help;
+16 instead of 10 frames per window help a little.
 In the fused search, Qwen3-VL-8B no longer adds anything to the two tuned WeMM models; fine-tuned Clipstral does, on
 Charades-FIG but not on DiDeMo-FIG. Everything ran on the laptop, without paid calls.
 All differences are paired over the same queries and windows (bootstrap, 95% CI). For two evaluated runs, `scripts/compare_runs.py <run A> <run B>`
 prints them; the last digit of an interval can move by about 0.05 with the random draw.
 
 **fp32 against bf16**, 10 s windows. The published weights are stored in bf16, so fp32 only makes the arithmetic finer
-(TF32 was switched off).
+(TF32 was switched off). Six pairs of full runs: three sets, each with 10 frames per window at 448 px and with 16 frames at 224 px.
 
 | Set | VCMR r1 0.5, bf16 / fp32 | difference | VCMR r1 0.7, difference | top-1 video, difference |
 |---|---|---|---|---|
 | Charades-FIG test | 16.69 / 16.83 | +0.13 [-0.22, +0.48] | +0.22 [+0.03, +0.43] | +0.16 [-0.13, +0.46] |
-| DiDeMo-FIG test | 29.98 / running | running | running | running |
-| Charades-FIG train fold 0 | 19.22 / running | running | running | running |
+| DiDeMo-FIG test | 29.98 / 30.18 | +0.20 [-0.15, +0.55] | +0.20 [+0.05, +0.35] | +0.17 [-0.12, +0.47] |
+| Charades-FIG train fold 0 | 19.22 / 19.09 | -0.13 [-0.42, +0.16] | +0.00 [-0.22, +0.22] | -0.13 [-0.42, +0.19] |
+| Charades-FIG test, 16 frames at 224 px | 16.34 / 16.26 | -0.08 [-0.46, +0.27] | -0.03 [-0.30, +0.24] | -0.27 [-0.62, +0.08] |
+| DiDeMo-FIG test, 16 frames at 224 px | 29.98 / 29.78 | -0.20 [-0.62, +0.25] | -0.12 [-0.32, +0.07] | -0.25 [-0.60, +0.10] |
+| Charades-FIG train fold 0, 16 frames at 224 px | 18.45 / 18.38 | -0.06 [-0.42, +0.29] | +0.10 [-0.16, +0.35] | -0.10 [-0.48, +0.29] |
+| **All six pairs, 21,700 query results** | | **-0.02 [-0.17, +0.13]** | **+0.06 [-0.03, +0.15]** | **-0.06 [-0.20, +0.07]** |
 
-- The +0.22 at IoU 0.7 is the only one of 28 comparisons on Charades-FIG test (metrics and window settings) with an interval above zero, and its
-  lower end is +0.00 or +0.03 depending on the random draw. With all three window lengths the difference is -0.11. This is what chance gives in 28 comparisons.
+- fp32 has no measurable effect: over all six pairs an effect of more than about 0.2 points on VCMR r1 can be ruled out in both directions.
+- With 10 frames, both test sets show +0.2 at IoU 0.7 (12 queries gained and 4 lost on Charades-FIG, 9 and 1 on DiDeMo-FIG). It does not repeat on the train fold or with 16
+  frames, and the right video in the top 10 moves the other way (-0.12 [-0.24, -0.01] over all pairs).
 - Clip vectors: cosine 0.9994 mean, 0.9904 min over the 25,874 windows of Charades-FIG test; text 0.99996 mean. fp32 takes 3.2 times
   as long (3.47 against 1.08 s per video) and 5.4 GB of VRAM.
 - Set-up check on the paragraph-to-video test of the Clipstral paper (DiDeMo, 1,002 videos, 16 frames, 224 px,
@@ -293,6 +299,23 @@ same dataset (no labels, no sentence or video of the evaluation set). Both setti
 - A bank from the wrong dataset helps much less: DiDeMo with Charades sentences, top-1 video +0.77 [-0.42, +1.89].
 - Choosing the video with all windows (5, 10, 20 s) and the moment with 10 s windows adds to it. Without any training this gives
   VCMR r1 19.70 / 8.49 on Charades-FIG test and 32.30 / 4.49 on DiDeMo-FIG test.
+
+**16 frames per 10 s window at 448 px** (as many as in the model's training; 10 otherwise, like the other embedders), bf16, no training, the same windows in both runs:
+
+| Set | VCMR r1 0.5, 10 / 16 frames | difference | VCMR r1 0.7, difference | top-1 video, difference |
+|---|---|---|---|---|
+| Charades-FIG test | 16.96 / 17.69 | +0.73 [-0.08, +1.56] | +0.75 [+0.22, +1.29] | +0.86 [-0.05, +1.77] |
+| DiDeMo-FIG test | 29.98 / 31.15 | +1.17 [+0.20, +2.17] | +0.55 [+0.10, +1.02] | +0.60 [-0.12, +1.37] |
+| Charades-FIG train fold 0 | 19.44 / 20.02 | +0.58 [-0.35, +1.51] | +0.26 [-0.42, +0.90] | +0.13 [-0.83, +1.06] |
+| **All three sets, 10,850 queries** | | **+0.85 [+0.32, +1.38]** | **+0.53 [+0.21, +0.84]** | **+0.55 [+0.06, +1.06]** |
+
+- The image size matters, too: 448 px instead of 224 px (the model card's default), both with 16 frames, all three sets: VCMR r1 0.5 +1.35 [+0.73, +1.96],
+  top-1 video +1.65 [+1.07, +2.28].
+- With the hub correction as well (k 200, alpha 0.75, chosen on fold 0): VCMR r1 19.30 / 8.28, top-1 video 34.60 on Charades-FIG test and 33.07 / 4.83, 63.74 on DiDeMo-FIG test.
+  Against Qwen3-VL-8B zero-shot (10 frames, no correction), VCMR r1 0.5 / top-1 video: +1.80 [+0.48, +3.12] / +4.06 [+2.55, +5.59] on Charades-FIG, -1.47 [-3.09, +0.15] / -2.14 [-3.56, -0.82] on DiDeMo-FIG.
+- As the third model of the fused search it does not replace the version with all window lengths. Top-1 video on Charades-FIG test, zero-shot, no correction: 47.12 with 10 frames and
+  47.50 with 16 frames when only 10 s windows are used, 47.93 with 10 frames and all windows (two WeMM models alone 46.99).
+- An index takes 29 to 41 min for this one window length. Not tested: the fine-tuned model with 16 frames (it was trained on 10 frames per window).
 
 **Full fine-tuning**: `scripts/finetune_clipstral.py`, 435 steps, 9,291 queries on all 4,004 training videos outside fold 0, text and temporal towers,
 batch 32, seed 0; 2 h 5 min, peak VRAM 4.7 GB. One run, one seed. DiDeMo was not used for training.
