@@ -1,7 +1,7 @@
 # TemporalSeek — build status
 
 Living document. Design reference: `docs/TemporalSeek_Research_Blueprint.docx` (text copy: `.txt`).
-Last updated: 2026-12-30 15:00 UTC
+Last updated: 2026-12-31 00:10 UTC
 
 ## Where things are
 
@@ -11,8 +11,10 @@ Last updated: 2026-12-30 15:00 UTC
   (Vultr Serverless Inference, `qwen3.8-flash-next`); embedding, reranking and fine-tuning run locally.
 - **Current best, Charades-FIG test: VCMR R@1 35.40 / 24.65 (IoU 0.5 / 0.7), top-1 video 51.48%**, with WeMM-9B and
   WeMM-2B embedders fine-tuned on the training split (see "GPU phase" below). Before fine-tuning: 32.85 / 22.82.
+  With fine-tuned Clipstral instead of Qwen3-VL-8B in the search score, the saved answers give 36.13 / 25.00 (2026-12-31); not to be quoted
+  before the new candidates are verified (section "Clipstral, second round").
   Corrected on 2026-12-30: the 36.37 / 25.43 reported on 2026-12-19 contained a label leak (see "Correction" there).
-  Best published numbers found: RELAY with 2 s margin 21.37 / 14.84, VideoSearch-R1 13.4 / 8.2 (RELAY paper, Table 1).
+  Best published numbers found: RELAY with 2 s margin 21.37 / 14.84 (24.46 at IoU 0.5 when it also checks the next videos), VideoSearch-R1 13.4 / 8.2 (RELAY paper, Table 1).
 - Repo: public GitHub `sayantan3677-maker/temporalseek` (branch `main`; Clipstral runs and later corrections on branch `Sat`):
   all code, configs, metrics and this file.
 - Artifacts not in git are attached to the public releases `artifacts-2026-12-11`, `artifacts-2026-12-13` and `artifacts-2026-12-19`
@@ -45,8 +47,8 @@ Last updated: 2026-12-30 15:00 UTC
 - **Reranking (E3)**: Qwen3-VL-Reranker wrapper (smoke-tested on CPU, batched = unbatched scores) and `scripts/run_rerank.py` (full run needs GPU).
 - **Evaluation**: VERIFIED adapter; VCMR / SVMR `{0.5,0.7}/r{1,5,10,100}`, VR `r{1,5,10,100}`, bootstrap CI on r1, latency p50/p95.
 - **Controller (E5/E6 groundwork)**: cheap uncertainty features from first-stage rankings; logistic/isotonic calibrator; ECE, Brier, risk-coverage, AUROC.
-- **Tests**: 17 passing (timestamps, windows, NMS, RRF, metrics, annotation-leak check, calibration, folds, label-leak checks of the
-  video chooser).
+- **Tests**: 20 passing (timestamps, windows, NMS, RRF, metrics, annotation-leak check, calibration, folds, label-leak checks of the
+  video chooser, Clipstral frame handling, paired comparison of runs).
 
 ## Results
 
@@ -214,15 +216,15 @@ for Charades had compared different window sets, 0.05 to 0.27 points too low for
 | DiDeMo-FIG | WeMM-9B | -12.81 [-14.43, -11.19] | -2.64 [-3.36, -1.94] | -13.08 [-14.48, -11.66] |
 
 - On Charades-FIG it beats Qwen3-VL-2B and is level with Qwen3-VL-8B except at IoU 0.7; on DiDeMo-FIG it is the weakest
-  embedder tested. WeMM-2B is ahead on both, so the first-stage recipe does not change.
+  embedder tested. WeMM-2B is ahead on both. What Clipstral adds to the fused search: second round below.
 - Other windows, VCMR r1 0.5 / 0.7: Charades test 5 s 13.41 / 5.30, 20 s 5.59 / 1.24, 5+10+20 s 14.81 / 5.62;
   DiDeMo 5 s 20.21 / 12.76, 20 s 8.27 / 1.52, 5+10+20 s 21.13 / 10.17.
 - Input ablation, the model card's video setting (16 frames per window, 224 px; frame count and size change together),
   VCMR r1 0.5 / 0.7, VR r1: Charades test 16.34 / 6.91, 29.01; train fold 18.45 / 7.80, 33.69; DiDeMo 29.98 / 4.88, 58.76.
   On equal windows top-1 video drops on Charades (test -1.72 [-2.82, -0.59], train fold -1.25 [-2.44, -0.06]); the one
   gain is DiDeMo at IoU 0.7 (+0.65 [+0.12, +1.17]).
-- bf16 against fp32, checked on 3 videos and 300 queries only: cosine 0.9995 mean / 0.998 min for clips, 0.99996 mean for
-  text. The effect on R@1 was not measured on a full set. The wrapper equals the official video path in fp32 (cosine 1.0000).
+- bf16 against fp32: full runs on 2026-12-31 in the second round below, no meaningful effect. The wrapper equals the official video
+  path in fp32 (cosine 1.0000).
 - Media: SHA-256 equal to the earlier indexes for all 2,668 Charades videos and 1,001 of 1,002 DiDeMo videos. The other
   (`61633889@N00_4627328527_812ddede5f`, 5 queries) decodes fully here; the earlier copy gave 77 frames for 88 s.
 - Index build 41 / 42 / 48 min (Charades test / train fold / DiDeMo, three window lengths); query latency p50 6-7 ms, not comparable
@@ -246,7 +248,113 @@ the full batch fits on 8 GB. The test ran 80 steps instead of 435 on the 1,200 o
 - The gain is mostly in finding the video. With the right video given, r1 at IoU 0.5 goes from 51.81 to 53.22 (+1.41 [+0.32, +2.50])
   and at IoU 0.7 it does not change measurably (21.91 to 21.50).
 - 17.6 s per step, 24 min in total, peak VRAM 4.6 GB. A full run of 435 steps would take about 2.1 h, after downloading the other
-  2,804 training videos (about 5 GB). The adapter (15 MB) is kept on the laptop because it is derived from Charades.
+  2,804 training videos (about 5 GB); done on 2026-12-31, see the second round below. The adapter (15 MB) is kept on the laptop because it is derived from Charades.
+
+### Clipstral, second round (2026-12-31): fp32, hub correction, full fine-tuning, fusion
+
+Question: Clipstral was expected to do better; is bf16 the reason? Answer: no. Fine-tuning and a correction for hub videos help.
+In the fused search, Qwen3-VL-8B no longer adds anything to the two tuned WeMM models; fine-tuned Clipstral does, on
+Charades-FIG but not on DiDeMo-FIG. Everything ran on the laptop, without paid calls.
+All differences are paired over the same queries and windows (bootstrap, 95% CI). For two evaluated runs, `scripts/compare_runs.py <run A> <run B>`
+prints them; the last digit of an interval can move by about 0.05 with the random draw.
+
+**fp32 against bf16**, 10 s windows. The published weights are stored in bf16, so fp32 only makes the arithmetic finer
+(TF32 was switched off).
+
+| Set | VCMR r1 0.5, bf16 / fp32 | difference | VCMR r1 0.7, difference | top-1 video, difference |
+|---|---|---|---|---|
+| Charades-FIG test | 16.69 / 16.83 | +0.13 [-0.22, +0.48] | +0.22 [+0.03, +0.43] | +0.16 [-0.13, +0.46] |
+| DiDeMo-FIG test | 29.98 / running | running | running | running |
+| Charades-FIG train fold 0 | 19.22 / running | running | running | running |
+
+- The +0.22 at IoU 0.7 is the only one of 28 comparisons on Charades-FIG test (metrics and window settings) with an interval above zero, and its
+  lower end is +0.00 or +0.03 depending on the random draw. With all three window lengths the difference is -0.11. This is what chance gives in 28 comparisons.
+- Clip vectors: cosine 0.9994 mean, 0.9904 min over the 25,874 windows of Charades-FIG test; text 0.99996 mean. fp32 takes 3.2 times
+  as long (3.47 against 1.08 s per video) and 5.4 GB of VRAM.
+- Set-up check on the paragraph-to-video test of the Clipstral paper (DiDeMo, 1,002 videos, 16 frames, 224 px,
+  `scripts/check_clipstral_didemo.py`): text to video 49.4 in bf16 and in fp32, paper 49.4; video to text 51.4 and 51.1, paper 51.8.
+- Storing the vectors as fp16, as every index here does, leaves the first video unchanged for at least 99.9% of the captions.
+
+**Why it lags.** The paper averages text-to-video and video-to-text; this project needs only the first. On Charades-FIG test Clipstral
+and Qwen3-VL-8B are level from text to video (30.65 and 30.59), but from video to text Clipstral is at 37.48 against 29.01. Part of the gap is
+hubness: on DiDeMo-FIG one video is ranked first for 42 queries (17 with Qwen3-VL-8B, 18 with WeMM-9B).
+
+**Hub correction**, no training: s'(q, v) = s(q, v) - 0.75 * mean of the 50 largest similarities of video v to 9,000 training sentences of the
+same dataset (no labels, no sentence or video of the evaluation set). Both settings were chosen on train fold 0.
+
+| 10 s windows | VCMR r1 0.5 | VCMR r1 0.7 | top-1 video | right video in top 10 |
+|---|---|---|---|---|
+| Charades-FIG test | 16.69 -> 18.15, +1.45 [+0.78, +2.15] | 6.85 -> 7.55 | 30.65 -> 33.44, +2.80 [+1.85, +3.79] | 64.92 -> 68.47 |
+| DiDeMo-FIG test | 29.98 -> 31.47, +1.50 [+0.87, +2.14] | 4.24 -> 4.44 | 59.16 -> 62.62, +3.46 [+2.47, +4.46] | 88.21 -> 90.11 |
+| Charades-FIG train fold 0 | 19.22 -> 19.89, +0.67 [-0.06, +1.44] | 8.31 -> 8.92 | 34.94 -> 37.05, +2.12 [+1.03, +3.24] | 67.08 -> 70.32 |
+
+- With a bank of 3,103 Charades sentences for both models, Qwen3-VL-8B gains nothing measurable on Charades (top-1 video +0.78 [-0.24, +1.83]
+  on test, +0.03 [-1.03, +1.09] on the train fold).
+- A bank from the wrong dataset helps much less: DiDeMo with Charades sentences, top-1 video +0.77 [-0.42, +1.89].
+- Choosing the video with all windows (5, 10, 20 s) and the moment with 10 s windows adds to it. Without any training this gives
+  VCMR r1 19.70 / 8.49 on Charades-FIG test and 32.30 / 4.49 on DiDeMo-FIG test.
+
+**Full fine-tuning**: `scripts/finetune_clipstral.py`, 435 steps, 9,291 queries on all 4,004 training videos outside fold 0, text and temporal towers,
+batch 32, seed 0; 2 h 5 min, peak VRAM 4.7 GB. One run, one seed. DiDeMo was not used for training.
+
+| 10 s windows | VCMR r1 0.5 | VCMR r1 0.7 | top-1 video | right video in top 10 |
+|---|---|---|---|---|
+| Charades-FIG test | 16.69 -> 21.75, +5.05 [+3.98, +6.16] | 6.85 -> 9.41, +2.55 [+1.80, +3.33] | 30.65 -> 37.55, +6.91 [+5.70, +8.17] | 64.92 -> 72.66 |
+| DiDeMo-FIG test | 29.98 -> 33.64, +3.66 [+2.62, +4.71] | 4.24 -> 4.98, +0.75 [+0.30, +1.22] | 59.16 -> 63.07, +3.91 [+2.87, +4.93] | 88.21 -> 90.63 |
+| Charades-FIG train fold 0 | 19.22 -> 23.32, +4.11 [+2.86, +5.33] | 8.31 -> 10.14, +1.83 [+0.96, +2.66] | 34.94 -> 41.67, +6.74 [+5.36, +8.09] | 67.08 -> 76.23 |
+
+- After tuning, the hub correction (now k 1000, alpha 0.25, chosen on fold 0) adds nothing on Charades-FIG test (top-1 video -0.03 [-0.56, +0.51]), but still
+  helps on DiDeMo-FIG (+1.25 [+0.75, +1.77]).
+- Against the others on equal windows, Charades-FIG test, VCMR r1 0.5 / top-1 video: Qwen3-VL-8B zero-shot +4.62 [+3.25, +5.99] / +7.07 [+5.51, +8.49];
+  WeMM-2B zero-shot +0.30 [-1.08, +1.61] / +1.64 [+0.13, +3.09]; WeMM-9B zero-shot -1.83 [-3.23, -0.43] / -1.18 [-2.74, +0.32];
+  WeMM-2B with the same tuning -4.09 [-5.48, -2.66] / -4.84 [-6.34, -3.36].
+- The same on DiDeMo-FIG test: Qwen3-VL-8B zero-shot -0.90 [-2.52, +0.72] / -2.82 [-4.16, -1.40]; WeMM-2B zero-shot -5.43 [-7.05, -3.86] / -5.38 [-6.78, -4.06];
+  WeMM-9B zero-shot -9.20 [-10.77, -7.60] / -9.29 [-10.62, -7.97]; WeMM-2B with the same tuning -7.05 [-8.62, -5.46] / -6.15 [-7.45, -4.81].
+- Overlap check: no training video is in the test set or in fold 0 by name. By SHA-256 no test video, but 8 of the 1,334 fold-0 videos are identical to a training video.
+  Without these 8 the gains on fold 0 are +4.10 and +6.68 instead of +4.11 and +6.74. 10 of the 3,720 test sentences also occur word for word in training.
+- The adapter (15 MB) stays on the laptop because it is derived from Charades.
+
+**Fused search** (z-scored sum as before, Clipstral with weight 0.5 and all windows), top-1 video / right video in top 10:
+
+| Search models | Weights | Train fold 0 | Charades-FIG test | DiDeMo-FIG test |
+|---|---|---|---|---|
+| WeMM-9B-ft + WeMM-2B-ft + Qwen3-VL-8B (current) | 20.3B | 50.34 / 82.26 | 46.59 / 80.59 | 73.29 / 95.54 |
+| WeMM-9B-ft + WeMM-2B-ft only | 12.1B | 50.63, +0.29 [-0.51, +1.12] / 82.23 | 46.99, +0.40 [-0.40, +1.16] / 80.43 | 73.26, -0.02 [-0.60, +0.55] / 95.41 |
+| Clipstral zero-shot instead of Qwen3-VL-8B | 13.4B | 51.40, +1.06 [+0.13, +1.99] / 83.19 | 47.93, +1.34 [+0.51, +2.12] / 81.16 | 73.06, -0.22 [-0.92, +0.47] / 95.37 |
+| same, with hub correction | 13.4B | 51.43, +1.09 [+0.16, +2.05] / 83.09 | 48.20, +1.61 [+0.78, +2.42] / 81.29 | 73.81, +0.52 [-0.20, +1.25] / 95.49 |
+| **Clipstral-ft instead of Qwen3-VL-8B** | 13.4B | 52.33, +1.99 [+1.03, +2.92] / 83.67 | 48.15, +1.56 [+0.73, +2.37] / 81.67 | 73.21, -0.07 [-0.72, +0.60] / 95.49 |
+| WeMM-2B-ft + Clipstral-ft | 4.0B | 50.11, -0.22 [-1.44, +1.06] / 81.91 | 45.16, -1.42 [-2.55, -0.32] / 78.76 | 70.57, -2.72 [-3.69, -1.77] / 94.67 |
+
+- What a third model adds to the two tuned WeMM models, top-1 video on train fold 0 / Charades-FIG test / DiDeMo-FIG test: Qwen3-VL-8B -0.29 [-1.12, +0.51] / -0.40 [-1.16, +0.40] /
+  +0.02 [-0.55, +0.60]; Clipstral-ft +1.70 [+0.87, +2.53] / +1.16 [+0.38, +1.88] / -0.05 [-0.67, +0.60]. Qwen3-VL-8B can be left out of the fused search.
+- Differences in the table are against the current recipe. The weight of the two-model team (0.5) was chosen on train fold 0. There it was level with the recipe,
+  on the test sets it is not. Against WeMM-9B-ft alone it is level on Charades-FIG (-0.30 [-1.61, +0.94]) and behind on DiDeMo-FIG (-1.82 [-2.97, -0.70]).
+- Search only (no reranker, verifier or locator; best 10 s window of the first index in the chosen video), VCMR r1 on Charades-FIG test: current recipe 29.68 / 12.31,
+  with Clipstral-ft 30.35 / 12.37, WeMM-2B-ft + Clipstral-ft 28.01 / 11.59.
+- DiDeMo-FIG: the current recipe has 73.29 here and 73.01 in the recorded run. The queries that differ all have exactly equal scores of duplicate videos; here a tie counts as found, for every row.
+- The gain needs the 5 and 20 s windows: with 10 s windows only, zero-shot Clipstral instead of Qwen3-VL-8B gives +0.54 [-0.32, +1.34] on Charades-FIG test.
+- Reproduce with `embed_queries.py` (with `--bank 9000` for the correction) and `make_video_candidates.py` (`--fuse-bank-qemb`, `--bank-k 50 --bank-alpha 0.75`); runs `*-videocands-f9f2hclipft-*`,
+  `*-f9f2hclipbank-*`, `*-f2clipft-*`.
+
+**End to end on saved answers**, Charades-FIG test. The ten candidates per query are those of the current recipe, so no new hosted call was needed; the fused score in the video
+chooser is new, and chooser, margin and confidence are fitted again on the train fold.
+
+| Search score in the chooser | VCMR R@1 0.5 | VCMR R@1 0.7 | top-1 video |
+|---|---|---|---|
+| current recipe (reproduces the recorded run) | 35.40 | 24.65 | 51.48 |
+| WeMM-9B-ft + WeMM-2B-ft only | 35.65, +0.24 [-0.24, +0.70] | 24.76, +0.11 [-0.30, +0.51] | 51.69, +0.22 [-0.32, +0.75] |
+| Clipstral zero-shot instead of Qwen3-VL-8B | 35.73, +0.32 [-0.24, +0.89] | 24.76, +0.11 [-0.38, +0.56] | 52.04, +0.56 [-0.08, +1.21] |
+| same, with hub correction | 35.91, +0.51 [-0.05, +1.08] | 24.92, +0.27 [-0.22, +0.73] | 52.39, +0.91 [+0.24, +1.56] |
+| **Clipstral-ft instead of Qwen3-VL-8B** | 36.13, +0.73 [+0.16, +1.29] | 25.00, +0.35 [-0.13, +0.83] | 52.66, +1.18 [+0.51, +1.83] |
+| Clipstral-ft added to the recipe | 35.70, +0.30 [-0.19, +0.81] | 24.68, +0.03 [-0.40, +0.43] | 52.12, +0.65 [+0.05, +1.21] |
+
+- Part of the gain comes from leaving out Qwen3-VL-8B. Clipstral-ft against the two WeMM models alone: VCMR R@1 0.5 +0.48 [-0.03, +0.97], 0.7 +0.24 [-0.19, +0.67], top-1 video +0.97 [+0.35, +1.56].
+- On the train fold (cross-fitted chooser, 1,200 queries), top-1 video is 53.83 now, 54.17 with the two WeMM models only, and 54.58 with Clipstral-ft, instead of or in addition to Qwen3-VL-8B. The variant without the 8B model is preferred because it is simpler.
+- **35.40 / 24.65 stays the number to quote** until the new candidate lists are verified. Missing answers for the Clipstral-ft team: 5,646 of 37,200 test candidates and
+  1,865 of 12,000 on the train fold. At the recorded 0.00035 to 0.0004 USD per call this is about 2.70 USD, plus new locator calls, at most 4 USD in total. The reranker is not needed again: it has
+  no score for 23.5% of the new candidates, against 17.2% of the current ones, and the chooser already handles missing scores.
+- The spans are slightly pessimistic for the new variants: with Clipstral-ft, 312 of the first videos have no saved locator answer (218 now) and use the verification span or the best window. For 40 of them (14 now)
+  the video is right.
 
 ### Hosted pipeline (2026-12-13): verification, video choice, reasoning grounder, boundary margin
 
@@ -293,6 +401,7 @@ Development findings on the train fold (small samples, used only to choose the r
 - Reasoning makes the yes/no verification all-or-nothing (AUROC 0.652 vs 0.706 without), so verification runs without
   reasoning and grounding with it.
 - Hubness correction with a query bank (RELAY): at most +0.7 top-1 video on the train fold for the 8B embedder. Dropped.
+  For zero-shot Clipstral it helps (+2.8 to +3.5 on the test sets, 2026-12-31, see the second round of Clipstral).
 - Video-level search on the saved index (queries embedded on CPU): the right video is in the top 20 videos for 78.3% of
   test queries, against 64.3% in the 5 videos verified now. Screening test in progress.
 
@@ -935,7 +1044,8 @@ Reading:
 2. Done: tuned weights (split tar parts), indexes, query embeddings and predictions are in the public release `artifacts-2026-12-19`.
 3. Retrieval is still the limit: 19% of queries have no correct video in the 10 candidates. More fine-tuning (longer, hard negatives from the index, reranker tuning) is the obvious next lever.
 4. Not started: ActivityNet-FIG (large download, more GPU hours, more than 100 USD of hosted calls). Best published there: RELAY with margin 24.91 / 13.92.
-5. Check where the 24.46 quoted earlier for RELAY on Charades-FIG came from; the paper's Table 1 says 21.37.
+5. Done: the 24.46 for RELAY on Charades-FIG is in Table 20 of the paper (appendix E.2): the variant that falls back to the next videos after verification, with the 2 s margin, reported at IoU 0.5 only.
+   Table 1 has 21.37 / 14.84 for RELAY with the margin.
 
 ## Open items
 

@@ -1,0 +1,26 @@
+{
+  "n_queries": 4013,
+  "top_videos": 10,
+  "bank": null,
+  "bank_k": 20,
+  "bank_alpha": 0.75,
+  "fused": [
+    {
+      "config": "/tmp/claude-1000/s/101223207204/scratchpad/an/cfg/e1_didemo_fig_wemm_2b_ft.yaml",
+      "weight": 0.5,
+      "bank": "-"
+    },
+    {
+      "config": "configs/e1_didemo_fig_clipstral_1b_ft.yaml",
+      "weight": 0.5,
+      "bank": "-"
+    }
+  ],
+  "video_recall": {
+    "r1": 72.78843757787192,
+    "r3": 88.06379267381011,
+    "r5": 91.77672564166458,
+    "r10": 95.48965860951907,
+    "r20": 95.48965860951907
+  }
+}

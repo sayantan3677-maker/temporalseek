@@ -1,0 +1,21 @@
+{
+  "n_queries": 3720,
+  "top_videos": 10,
+  "bank": null,
+  "bank_k": 20,
+  "bank_alpha": 0.75,
+  "fused": [
+    {
+      "config": "configs/e1_charades_fig_clipstral_1b_ft.yaml",
+      "weight": 0.5,
+      "bank": "-"
+    }
+  ],
+  "video_recall": {
+    "r1": 45.16129032258065,
+    "r3": 63.655913978494624,
+    "r5": 70.91397849462365,
+    "r10": 78.76344086021506,
+    "r20": 78.76344086021506
+  }
+}

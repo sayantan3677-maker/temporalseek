@@ -1,0 +1,21 @@
+{
+  "n_queries": 4013,
+  "top_videos": 10,
+  "bank": null,
+  "bank_k": 20,
+  "bank_alpha": 0.75,
+  "fused": [
+    {
+      "config": "configs/e1_didemo_fig_clipstral_1b_ft.yaml",
+      "weight": 0.5,
+      "bank": "-"
+    }
+  ],
+  "video_recall": {
+    "r1": 70.27161724395714,
+    "r3": 86.34438076252181,
+    "r5": 90.90456017941689,
+    "r10": 94.66733117368553,
+    "r20": 94.66733117368553
+  }
+}

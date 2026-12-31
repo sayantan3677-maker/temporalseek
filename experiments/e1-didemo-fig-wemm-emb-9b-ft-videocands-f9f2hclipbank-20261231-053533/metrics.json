@@ -1,0 +1,26 @@
+{
+  "n_queries": 4013,
+  "top_videos": 10,
+  "bank": null,
+  "bank_k": 50,
+  "bank_alpha": 0.75,
+  "fused": [
+    {
+      "config": "/tmp/claude-1000/s/101223207204/scratchpad/an/cfg/e1_didemo_fig_wemm_2b_ft.yaml",
+      "weight": 0.5,
+      "bank": "-"
+    },
+    {
+      "config": "configs/e1_didemo_fig_clipstral_1b.yaml",
+      "weight": 0.5,
+      "bank": "/home/satvik/Documents/TemporalSeek/refs/qemb/clipstral-1b-didemo-fig-test-bank.npz"
+    }
+  ],
+  "video_recall": {
+    "r1": 73.43633192125591,
+    "r3": 88.31298280588089,
+    "r5": 91.85148268128582,
+    "r10": 95.48965860951907,
+    "r20": 95.48965860951907
+  }
+}

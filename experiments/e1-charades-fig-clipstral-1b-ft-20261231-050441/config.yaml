@@ -1,0 +1,42 @@
+# Charades-FIG test with Clipstral fine-tuned on the Charades-FIG training split (scripts/finetune_clipstral.py), otherwise as e1_charades_fig_clipstral_1b.yaml.
+run_name: e1-charades-fig-clipstral-1b-ft
+
+paths:
+  anno_root: /home/satvik/Documents/TemporalSeek/ext/VERIFIED/fine-grained-anno
+  video_root: /home/satvik/Documents/TemporalSeek/data/charades/Charades_v1_480
+  index_root: /home/satvik/Documents/TemporalSeek/indexes
+  experiments_root: experiments
+
+dataset:
+  name: charades-fig
+  split: test
+  query_field: fig_desc
+
+model:
+  name: clipstral-1b-ft
+  type: clipstral
+  args:
+    adapter: /home/satvik/Documents/TemporalSeek/ft/clipstral-1b-charades-fig
+    model_id: mistralai/Mistral-Multimodal-Embed-1B
+    revision: bfdaf7bd6fd65a1c3c5cbb3cecf884ce153751ff
+    batch_size: 16                   # frames per ViT batch (8 GB GPU)
+    dtype: bfloat16
+    frame_size: 448                  # longest side, same frame size as the other embedders
+
+index:
+  fps: 1.0                           # same as the other embedders
+  max_side: 448
+  decode_workers: 4
+  window_lengths: [5, 10, 20]
+  stride_ratio: 0.5
+
+search:
+  topk_windows: 1000
+  topk_moments: 100
+  nms_thr: 0.5
+  latency_queries: 200
+  variants:
+    - {name: w10_s5, window_lengths: [10]}
+    - {name: w5_s2.5, window_lengths: [5]}
+    - {name: w20_s10, window_lengths: [20]}
+    - {name: ms_5_10_20, window_lengths: [5, 10, 20]}

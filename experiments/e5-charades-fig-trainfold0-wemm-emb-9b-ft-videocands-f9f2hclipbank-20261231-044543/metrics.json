@@ -1,0 +1,26 @@
+{
+  "n_queries": 3117,
+  "top_videos": 10,
+  "bank": null,
+  "bank_k": 50,
+  "bank_alpha": 0.75,
+  "fused": [
+    {
+      "config": "/tmp/claude-1000/s/101223207204/scratchpad/an/cfg/e5_charades_fig_trainfold0_wemm_2b_ft.yaml",
+      "weight": 0.5,
+      "bank": "-"
+    },
+    {
+      "config": "configs/e5_charades_fig_trainfold0_clipstral_1b.yaml",
+      "weight": 0.5,
+      "bank": "/home/satvik/Documents/TemporalSeek/refs/qemb/clipstral-1b-charades-fig-train-fold0-bank.npz"
+    }
+  ],
+  "video_recall": {
+    "r1": 51.427654796278475,
+    "r3": 68.36701957009946,
+    "r5": 74.81552775104267,
+    "r10": 83.09271735643247,
+    "r20": 83.09271735643247
+  }
+}

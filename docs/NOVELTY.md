@@ -62,7 +62,8 @@ analysis says so), so the no-margin row is the fairer measure of grounding quali
    explicit cost accounting, is the part of the blueprint's candidate contribution that holds up.
 4. **Negative results that are worth reporting:** RELAY's notes-based ranking and query-bank correction give no gain
    on top of a strong visual reranker (they were designed for a weaker first stage); a notes text channel fused by RRF
-   helps recall at depth 5-20 by about 1 point and hurts rank 1.
+   helps recall at depth 5-20 by about 1 point and hurts rank 1. (2026-12-31: the query-bank correction does help Clipstral
+   as downloaded, +2.8 to +3.5 points top-1 video on the two test sets. It is RELAY's method, not a contribution of ours.)
 
 ## Claims the experiments do not support
 
